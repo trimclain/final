@@ -9,7 +9,7 @@
 set -euo pipefail
 
 XORG_CONFIG_DIR="/etc/X11/xorg.conf.d"
-KEYBOARD_CONFIG_FILE="${XORG_CONFIG_DIR}/00-keyboard-repeat.conf"
+KEYBOARD_CONFIG_FILE="${XORG_CONFIG_DIR}/60-keyboard.conf"
 
 if [[ $EUID -ne 0 ]]; then
     exec sudo "$0" "$@"
@@ -20,9 +20,9 @@ mkdir -p "${XORG_CONFIG_DIR}"
 printf 'Creating keyboard configuration file at %s... ' "${KEYBOARD_CONFIG_FILE}"
 cat << EOF > "${KEYBOARD_CONFIG_FILE}"
 Section "InputClass"
-        Identifier "Keyboard Repeat"
-        MatchIsKeyboard "on"
-        Option "AutoRepeat" "400 25"
+    Identifier "Keyboard Repeat"
+    MatchIsKeyboard "on"
+    Option "AutoRepeat" "400 25"
 EndSection
 EOF
 echo "Done"

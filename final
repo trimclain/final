@@ -31,6 +31,17 @@ readonly CHOSEN_GRUB_THEME="Vimix"
 readonly LOCALE_TIME="en_GB.UTF-8"
 readonly DEFAULT_HOSTNAME="arch"
 readonly CHOSEN_DESKTOP="qtile"
+# Set FINAL_KERNEL=linux to install the regular Arch kernel.
+readonly CHOSEN_KERNEL="${FINAL_KERNEL:-linux-lts}"
+
+case "$CHOSEN_KERNEL" in
+    linux) NVIDIA_KERNEL_PACKAGE="nvidia-open" ;;
+    linux-lts) NVIDIA_KERNEL_PACKAGE="nvidia-open-lts" ;;
+    *)
+        printf 'Invalid FINAL_KERNEL: %s. Choose linux or linux-lts.\n' "$CHOSEN_KERNEL" >&2
+        exit 1
+        ;;
+esac
 
 if [[ -n "$1" ]]; then
     INSTALL_DOTFILES="true"
@@ -512,10 +523,13 @@ echo -ne "
                     Arch Install on Main Drive
 -------------------------------------------------------------------------------
 "
-if [[ ! -d "/sys/firmware/efi" ]]; then
-    pacstrap /mnt base base-devel linux-lts linux-firmware --noconfirm --needed
-else
-    pacstrap /mnt base base-devel linux-lts linux-firmware efibootmgr --noconfirm --needed
+base_packages=(base base-devel "$CHOSEN_KERNEL" linux-firmware)
+if [[ -d "/sys/firmware/efi" ]]; then
+    base_packages+=(efibootmgr)
+fi
+if ! pacstrap /mnt "${base_packages[@]}" --noconfirm --needed; then
+    echo "ERROR: Failed to install the base system with $CHOSEN_KERNEL." >&2
+    exit 1
 fi
 echo "keyserver hkp://keyserver.ubuntu.com" >> /mnt/etc/pacman.d/gnupg/gpg.conf
 cp /etc/pacman.d/mirrorlist /mnt/etc/pacman.d/mirrorlist
@@ -555,10 +569,39 @@ if [[ $TOTAL_MEM -lt 8000000 ]]; then
     echo "/opt/swap/swapfile    none    swap    sw    0    0" >> /mnt/etc/fstab # Add swap to fstab, so it KEEPS working after installation.
 fi
 
-gpu_type=$(lspci | grep -E "VGA|3D|Display")
+nvidia_found=false
+for pci_device in /sys/bus/pci/devices/*; do
+    [[ -r "$pci_device/vendor" ]] || continue
+    [[ $(< "$pci_device/vendor") == 0x10de ]] || continue
+    [[ $(< "$pci_device/class") == 0x03* ]] || continue
+
+    nvidia_found=true
+    device_id=$(< "$pci_device/device")
+    # Turing starts at PCI device ID 0x1e00. Skip the open driver if any
+    # NVIDIA display device needs an older driver.
+    if [[ ! "$device_id" =~ ^0x[[:xdigit:]]{4}$ ]] || (( device_id < 0x1e00 )); then
+        printf 'Skipping NVIDIA driver for PCI device %s (ID %s). Check driver support in the ArchWiki.\n' \
+            "${pci_device##*/}" "${device_id:-unknown}" >&2
+        NVIDIA_KERNEL_PACKAGE=""
+        break
+    fi
+done
+if [[ "$nvidia_found" == false ]]; then
+    NVIDIA_KERNEL_PACKAGE=""
+fi
+
+display_devices=$(LC_ALL=C lspci -Dnn | grep -E '\[03[[:xdigit:]]{2}\]:')
+amd_gpu=false
+intel_gpu=false
+if grep -Eq '\[1002:[[:xdigit:]]{4}\]' <<< "$display_devices"; then
+    amd_gpu=true
+fi
+if grep -Eq 'Integrated Graphics Controller|Intel Corporation UHD' <<< "$display_devices"; then
+    intel_gpu=true
+fi
 
 INSTALL="pacman -S --noconfirm --needed"
-arch-chroot /mnt /bin/bash -c "KEYMAP='${KEYMAP}' /bin/bash" << EOF
+arch-chroot /mnt /bin/bash -c "KEYMAP='${KEYMAP}' /bin/bash" << EOF || exit $?
 
 echo -ne "
 -------------------------------------------------------------------------------
@@ -652,17 +695,23 @@ echo -ne "
                     Installing Graphics Drivers
 -------------------------------------------------------------------------------
 "
-# Graphics Drivers find and install
-if echo "${gpu_type}" | grep -E "NVIDIA|GeForce"; then
-    echo "Installing NVIDIA drivers: nvidia-lts"
-$INSTALL nvidia-lts
-elif echo "${gpu_type}" | grep 'VGA' | grep -E "Radeon|AMD"; then
+# Arch enables NVIDIA DRM modesetting by default. Keep normal module loading
+# so the driver can access its video memory backing store during hibernation.
+if [[ -n "${NVIDIA_KERNEL_PACKAGE}" ]]; then
+    echo "Installing NVIDIA drivers: ${NVIDIA_KERNEL_PACKAGE}"
+    if ! $INSTALL "${CHOSEN_KERNEL}" "${NVIDIA_KERNEL_PACKAGE}" nvidia-utils lib32-nvidia-utils \
+        nvidia-settings nvidia-prime libva-nvidia-driver libva-utils; then
+        echo "ERROR: Failed to install the NVIDIA driver for ${CHOSEN_KERNEL}." >&2
+        exit 1
+    fi
+fi
+
+# Install drivers for integrated graphics too on hybrid systems.
+if [[ "${amd_gpu}" == true ]]; then
     echo "Installing AMD drivers: xf86-video-amdgpu"
 $INSTALL xf86-video-amdgpu
-elif echo "${gpu_type}" | grep -E "Integrated Graphics Controller"; then
-    echo "Installing Intel drivers:"
-$INSTALL libva-intel-driver libvdpau-va-gl lib32-vulkan-intel vulkan-intel libva-intel-driver libva-utils lib32-mesa
-elif echo "${gpu_type}" | grep -E "Intel Corporation UHD"; then
+fi
+if [[ "${intel_gpu}" == true ]]; then
     echo "Installing Intel UHD drivers:"
 $INSTALL libva-intel-driver libvdpau-va-gl lib32-vulkan-intel vulkan-intel libva-intel-driver libva-utils lib32-mesa
 fi
@@ -688,7 +737,7 @@ if [[ ${FS} == "luks" ]]; then
 # add encrypt in mkinitcpio.conf before filesystems in hooks
     sed -i 's/filesystems/encrypt filesystems/g' /etc/mkinitcpio.conf
 # making mkinitcpio with linux kernel
-    mkinitcpio -p linux-lts
+    mkinitcpio -p "${CHOSEN_KERNEL}"
 fi
 
 echo -ne "

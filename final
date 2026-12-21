@@ -555,7 +555,7 @@ echo -ne "
 -------------------------------------------------------------------------------
 "
 mirror_candidate=$(mktemp) || exit 1
-if reflector -a 48 -c "$iso" --protocol https --score 5 -f 5 -l 20 --sort rate --save "$mirror_candidate" &&
+if reflector -a 48 -c "$iso" --protocol https -f 5 -l 20 --sort rate --save "$mirror_candidate" &&
     [[ $(grep -c '^Server =' "$mirror_candidate") -ge 5 ]]; then
     cp "$mirror_candidate" /etc/pacman.d/mirrorlist || exit 1
 else
@@ -805,7 +805,7 @@ echo -ne "
 "
 $INSTALL pacman-contrib
 $INSTALL reflector rsync grub arch-install-scripts ntp
-printf '%s\n' '--age 48' '--protocol https' '--score 5' '--fastest 5' \
+printf '%s\n' '--age 48' '--protocol https' '--fastest 5' \
     '--latest 20' '--sort rate' '--save /etc/pacman.d/mirrorlist' > /etc/xdg/reflector/reflector.conf
 if [[ \$MIRROR_COUNTRY =~ ^[A-Z]{2}$ ]]; then
     printf '%s\n' "--country \$MIRROR_COUNTRY" >> /etc/xdg/reflector/reflector.conf

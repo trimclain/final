@@ -343,8 +343,16 @@ diskpart() {
 
     PS3='
     Select the disk to install on: '
-    # CHANGE: Fix SC2207
-    mapfile -t options < <(lsblk -n --output TYPE,KNAME,SIZE | awk '$1=="disk"{print "/dev/"$2"|"$3}')
+    local type name size model serial
+    mapfile -t options < <(
+        while read -r type name size; do
+            [[ "$type" == disk ]] || continue
+            model=$(lsblk -dn -o MODEL -- "/dev/$name")
+            serial=$(lsblk -dn -o SERIAL -- "/dev/$name")
+            printf '/dev/%s | %s | Model: %s | Serial: %s\n' \
+                "$name" "$size" "${model:-unknown}" "${serial:-unknown}"
+        done < <(lsblk -dn -o TYPE,KNAME,SIZE)
+    )
     if (( ${#options[@]} == 0 )); then
         echo 'No install disks found.' >&2
         exit 1
@@ -353,14 +361,14 @@ diskpart() {
     local selection
     select_option "${options[@]}"
     selection=$?
-    disk=${options[$selection]%|*}
+    disk=${options[$selection]%% |*}
     if [[ "$selection" -eq 255 || ! -b "$disk" ]]; then
         echo 'No install disk selected. Installation cancelled.' >&2
         exit 1
     fi
 
-    echo -e "\n${disk%|*} selected \n"
-    export DISK=${disk%|*}
+    echo -e "\n$disk selected \n"
+    export DISK=$disk
     require_unused_device "$DISK" || exit 1
 
     drivessd

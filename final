@@ -526,11 +526,14 @@ clear
 logo
 keymap
 
+set -Ee -o pipefail
+trap 'printf "Installation failed at line %s. See final.log.\n" "$LINENO" >&2' ERR
+
 read -r install_started _ < /proc/uptime
 install_started=${install_started%%.*}
 
 echo "Selecting mirrors for faster downloads"
-iso=$(curl -4 ifconfig.io/country_code)
+iso=$(curl -4 --fail --max-time 10 ifconfig.io/country_code) || iso=""
 timedatectl set-ntp true
 # Update signing keys without replacing the live ISO's libraries or tools.
 pacman -Sy --noconfirm --needed archlinux-keyring || exit 1
@@ -707,11 +710,6 @@ echo "
 cat /mnt/etc/fstab
 echo -ne "
 -------------------------------------------------------------------------------
-                    GRUB BIOS Bootloader Install & Check
--------------------------------------------------------------------------------
-"
-echo -ne "
--------------------------------------------------------------------------------
                     Checking for low memory systems <8G
 -------------------------------------------------------------------------------
 "
@@ -753,7 +751,7 @@ if [[ "$nvidia_found" == false ]]; then
     NVIDIA_KERNEL_PACKAGE=""
 fi
 
-display_devices=$(LC_ALL=C lspci -Dnn | grep -E '\[03[[:xdigit:]]{2}\]:')
+display_devices=$(LC_ALL=C lspci -Dnn | grep -E '\[03[[:xdigit:]]{2}\]:' || true)
 amd_gpu=false
 intel_gpu=false
 if grep -Eq '\[1002:[[:xdigit:]]{4}\]' <<< "$display_devices"; then
@@ -766,7 +764,9 @@ fi
 INSTALL="pacman -S --noconfirm --needed"
 arch-chroot /mnt /usr/bin/env "KEYMAP=$KEYMAP" "TIMEZONE=$TIMEZONE" \
     "USERNAME=$USERNAME" "NAME_OF_MACHINE=$NAME_OF_MACHINE" \
-    /bin/bash -s -- "$DUAL_BOOT_PARTITION" 3< <(printf '%s\n' "$PASSWORD") << EOF || exit $?
+    /bin/bash -se -o pipefail -- "$DUAL_BOOT_PARTITION" 3< <(printf '%s\n' "$PASSWORD") << EOF
+
+trap 'printf "Target setup failed at line %s.\n" "\$LINENO" >&2' ERR
 
 IFS= read -r account_password <&3 || exit 1
 exec 3<&-
@@ -816,13 +816,12 @@ echo -ne "
 # TODO: make this somehow dynamic and configured in settings at the top?
 sed -i 's/^#\(en_US.UTF-8 UTF-8\)/\1/' /etc/locale.gen
 sed -i 's/^#\(de_DE.UTF-8 UTF-8\)/\1/' /etc/locale.gen
+sed -i 's/^#\(${LOCALE_TIME} UTF-8\)/\1/' /etc/locale.gen
 locale-gen
 # TODO: do I need to run 'hwclock --systohc'
-timedatectl --no-ask-password set-timezone "\$TIMEZONE"
-timedatectl --no-ask-password set-ntp 1
-#
-localectl --no-ask-password set-locale LANG="en_US.UTF-8" LC_TIME=${LOCALE_TIME}
-ln -s "/usr/share/zoneinfo/\$TIMEZONE" /etc/localtime
+printf 'LANG=en_US.UTF-8\nLC_TIME=${LOCALE_TIME}\n' > /etc/locale.conf
+test -f "/usr/share/zoneinfo/\$TIMEZONE"
+ln -sf "/usr/share/zoneinfo/\$TIMEZONE" /etc/localtime
 
 # Set keymaps
 echo "KEYMAP=\$KEYMAP" > /etc/vconsole.conf
@@ -1016,17 +1015,9 @@ echo "  Reflector enabled"
 
 echo -ne "
 -------------------------------------------------------------------------------
-                          Install Paru and Flatpak
+                              Install Flatpak
 -------------------------------------------------------------------------------
 "
-install -d -o "\$USERNAME" -g "\$(id -gn "\$USERNAME")" /opt/paru-bin || exit 1
-if [[ ! -d /opt/paru-bin/.git ]]; then
-    runuser -u "\$USERNAME" -- git clone https://aur.archlinux.org/paru-bin.git /opt/paru-bin || exit 1
-fi
-(
-    cd /opt/paru-bin || exit 1
-    runuser -u "\$USERNAME" -- makepkg --noconfirm -si
-) || exit 1
 $INSTALL flatpak
 # Arch does this by default
 #flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
@@ -1082,6 +1073,21 @@ echo -ne "
 "
     git clone https://github.com/trimclain/.dotfiles "/home/\$USERNAME/.dotfiles"
     chown -R "\$USERNAME": "/home/\$USERNAME/.dotfiles"
+fi
+
+echo -ne "
+-------------------------------------------------------------------------------
+                              Install Paru
+-------------------------------------------------------------------------------
+"
+# Keep the essential system usable if this optional AUR build fails.
+if install -d -o "\$USERNAME" -g "\$(id -gn "\$USERNAME")" /opt/paru-bin &&
+    { [[ -d /opt/paru-bin/.git ]] ||
+      runuser -u "\$USERNAME" -- git clone https://aur.archlinux.org/paru-bin.git /opt/paru-bin; } &&
+    (cd /opt/paru-bin && runuser -u "\$USERNAME" -- makepkg --noconfirm -si); then
+    echo 'Paru installed.'
+else
+    echo 'Paru installation failed. Retry after boot; details are in /var/log/final.log.' >&2
 fi
 EOF
 

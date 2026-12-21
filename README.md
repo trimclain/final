@@ -12,6 +12,11 @@ Run `./final` to install with the LTS kernel. To use the regular Arch kernel,
 run `FINAL_KERNEL=linux ./final`. The installer selects the NVIDIA package for
 the target kernel when it recognizes a supported NVIDIA GPU.
 
+The installer always clones `trimclain/.dotfiles` and runs `make`, then
+`make install`, as the new user. This applies the configs and installs the
+packages defined by the dotfiles Makefile. A failed setup prints a warning
+and leaves details in `/var/log/final.log`.
+
 On UEFI systems, follow the installer prompts for dual boot. Review what
 will be formatted before confirming.
 

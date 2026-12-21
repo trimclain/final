@@ -44,10 +44,6 @@ case "$CHOSEN_KERNEL" in
         ;;
 esac
 
-if [[ -n "$1" ]]; then
-    INSTALL_DOTFILES="true"
-fi
-
 ###############################################################################
 
 # Redirect stdout and stderr to final.log and still output to console
@@ -1094,17 +1090,18 @@ elif [[ "${CHOSEN_DESKTOP}" == "xfce" ]]; then
 $INSTALL xfce4 xfce4-goodies
 fi
 
-if [[ "${INSTALL_DOTFILES}" == "true" ]]; then
 echo -ne "
 -------------------------------------------------------------------------------
                           Install Dotfiles
 -------------------------------------------------------------------------------
 "
-    if runuser -u "\$USERNAME" -- git clone https://github.com/trimclain/.dotfiles "/home/\$USERNAME/.dotfiles"; then
-        echo 'Dotfiles cloned.'
-    else
-        echo 'Dotfiles clone failed. Retry after boot; details are in /var/log/final.log.' >&2
-    fi
+if runuser -u "\$USERNAME" -- git clone https://github.com/trimclain/.dotfiles "/home/\$USERNAME/.dotfiles" &&
+    (cd "/home/\$USERNAME/.dotfiles" &&
+        runuser -u "\$USERNAME" -- make &&
+        runuser -u "\$USERNAME" -- make install) < /dev/null; then
+    echo 'Dotfiles installed.'
+else
+    echo 'Dotfiles setup failed. Retry after boot; details are in /var/log/final.log.' >&2
 fi
 
 echo -ne "

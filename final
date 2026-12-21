@@ -949,28 +949,21 @@ fi
 # set kernel parameter for adding splash screen
 sed -i 's/GRUB_CMDLINE_LINUX_DEFAULT="[^"]*/& splash /' /etc/default/grub
 
-echo -e "Installing ${CHOSEN_GRUB_THEME} Grub theme..."
+# The theme is optional: if it cannot be installed, keep the stock GRUB menu.
+echo "Installing the ${CHOSEN_GRUB_THEME} GRUB theme..."
 THEME_DIR="/boot/grub/themes/${CHOSEN_GRUB_THEME}"
-echo -e "Creating the theme directory..."
-mkdir -p "\${THEME_DIR}" || exit 1
-
-# Clone the theme
-cd "\${THEME_DIR}" || exit 1
-git init
-git remote add -f origin https://github.com/ChrisTitusTech/Top-5-Bootloader-Themes.git
-git config core.sparseCheckout true
-echo "themes/${CHOSEN_GRUB_THEME}/*" >> .git/info/sparse-checkout
-git pull origin main
-mv themes/${CHOSEN_GRUB_THEME}/* .
-rm -rf themes
-rm -rf .git
-
-echo "${CHOSEN_GRUB_THEME} theme has been cloned to \${THEME_DIR}"
-echo -e "Backing up Grub config..."
-cp -an /etc/default/grub /etc/default/grub.bak
-echo -e "Setting the theme as the default..."
-grep "GRUB_THEME=" /etc/default/grub 2>&1 >/dev/null && sed -i '/GRUB_THEME=/d' /etc/default/grub
-echo "GRUB_THEME=\"\${THEME_DIR}/theme.txt\"" >> /etc/default/grub
+theme_repo=\$(mktemp -d)
+if git clone -q --depth 1 https://github.com/ChrisTitusTech/Top-5-Bootloader-Themes.git "\$theme_repo" &&
+    [[ -f "\$theme_repo/themes/${CHOSEN_GRUB_THEME}/theme.txt" ]] &&
+    rm -rf "\$THEME_DIR" && mkdir -p /boot/grub/themes &&
+    mv "\$theme_repo/themes/${CHOSEN_GRUB_THEME}" "\$THEME_DIR"; then
+    sed -i '/^GRUB_THEME=/d' /etc/default/grub
+    echo "GRUB_THEME=\"\$THEME_DIR/theme.txt\"" >> /etc/default/grub
+    echo "${CHOSEN_GRUB_THEME} theme installed to \$THEME_DIR"
+else
+    echo 'Could not install the GRUB theme. Using the stock GRUB menu.' >&2
+fi
+rm -rf "\$theme_repo"
 echo -e "Updating grub..."
 (
     if [[ -n "${WINDOWS_EFI_UUID}" ]]; then

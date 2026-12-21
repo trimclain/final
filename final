@@ -447,48 +447,42 @@ select_dual_boot_partition() {
 }
 
 # @description Gather username and password to be used for installation.
+# End of input (Ctrl-D) cancels the installation.
 userinfo() {
-    # Loop through user input until the user gives a valid username
+    local username password1 password2 name_of_machine
+
     while true; do
-        read -r -p "Enter a username: " username
-        if [[ "${username,,}" =~ ^[a-z_]([a-z0-9_-]{0,31}|[a-z0-9_-]{0,30}\$)$ ]]; then
-            break
-        fi
-        echo "Incorrect username."
+        read -r -p "Enter a username: " username || exit 1
+        [[ "$username" =~ ^[a-z_]([a-z0-9_-]{0,31}|[a-z0-9_-]{0,30}\$)$ ]] && break
+        echo "Invalid username. Use lowercase letters, digits, '_' and '-', starting with a letter or '_'."
     done
     export USERNAME=$username
 
     while true; do
-        read -rs -p "Please enter password: " PASSWORD1
-        echo -ne "\n"
-        read -rs -p "Please re-enter password: " PASSWORD2
-        echo -ne "\n"
-        if [[ "$PASSWORD1" == "$PASSWORD2" ]]; then
-            break
+        read -rs -p "Enter a password: " password1 || exit 1
+        echo
+        read -rs -p "Re-enter the password: " password2 || exit 1
+        echo
+        if [[ -z "$password1" ]]; then
+            echo "The password cannot be empty."
+        elif [[ "$password1" != "$password2" ]]; then
+            echo "The passwords do not match."
         else
-            echo -ne "ERROR! Passwords do not match. \n"
+            break
         fi
     done
-    PASSWORD=$PASSWORD1
+    PASSWORD=$password1
 
     if [[ -n "$DEFAULT_HOSTNAME" ]]; then
         export NAME_OF_MACHINE="$DEFAULT_HOSTNAME"
-    else
-        # Loop through user input until the user gives a valid hostname, but allow the user to force save
-        while true; do
-            read -r -p "Please name your machine: " name_of_machine
-            # hostname regex (!!couldn't find spec for computer name!!)
-            if [[ "${name_of_machine,,}" =~ ^[a-z][a-z0-9_.-]{0,62}[a-z0-9]$ ]]; then
-                break
-            fi
-            # if validation fails allow the user to force saving of the hostname
-            read -r -p "Hostname doesn't seem correct. Do you still want to save it? (y/n)" force
-            if [[ "${force,,}" = "y" ]]; then
-                break
-            fi
-        done
-        export NAME_OF_MACHINE=$name_of_machine
+        return
     fi
+    while true; do
+        read -r -p "Enter a hostname: " name_of_machine || exit 1
+        [[ "$name_of_machine" =~ ^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$ ]] && break
+        echo "Invalid hostname. Use letters, digits and '-', up to 63 characters."
+    done
+    export NAME_OF_MACHINE=$name_of_machine
 }
 
 # Starting functions

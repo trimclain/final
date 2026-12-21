@@ -235,38 +235,27 @@ filesystem() {
 
 # @description Detects and sets timezone.
 timezone() {
-    # Added this from arch wiki https://wiki.archlinux.org/title/System_time
-    time_zone="$(curl --fail https://ipapi.co/timezone)"
+    local time_zone url
+    for url in https://ipapi.co/timezone https://ipinfo.io/timezone; do
+        time_zone=$(curl -fsS --max-time 5 "$url") || time_zone=""
+        [[ -f "/usr/share/zoneinfo/$time_zone" ]] && break
+    done
 
-    if [[ "$USE_DETECTED_TIMEZONE" == "true" ]]; then
+    if [[ "$USE_DETECTED_TIMEZONE" == "true" && -f "/usr/share/zoneinfo/$time_zone" ]]; then
         echo "[CONFIG] Using detected timezone: $time_zone"
         export TIMEZONE="$time_zone"
         return
     fi
 
-    echo -ne "
-    System detected your timezone to be '$time_zone' \n"
-    echo -ne "Is this correct?
-    "
-    options=("Yes" "No")
-    select_option "${options[@]}"
-
-    case ${options[$?]} in
-        y | Y | yes | Yes | YES)
-            echo "${time_zone} set as timezone"
-            export TIMEZONE=$time_zone
-            ;;
-        n | N | no | NO | No)
-            echo "Please enter your desired timezone e.g. Europe/London :"
-            read -r new_timezone
-            echo "${new_timezone} set as timezone"
-            export TIMEZONE=$new_timezone
-            ;;
-        *)
-            echo "Invalid selection. Please try again."
-            timezone
-            ;;
-    esac
+    # Ask until the timezone exists. Enter keeps the detected one, or UTC.
+    [[ -f "/usr/share/zoneinfo/$time_zone" ]] || time_zone=UTC
+    while true; do
+        read -r -p "Enter your timezone (e.g. Europe/Berlin) [$time_zone]: " TIMEZONE || exit 1
+        TIMEZONE=${TIMEZONE:-$time_zone}
+        [[ -f "/usr/share/zoneinfo/$TIMEZONE" ]] && break
+        echo "Unknown timezone: $TIMEZONE"
+    done
+    export TIMEZONE
 }
 # @description Set user's keyboard mapping.
 keymap() {

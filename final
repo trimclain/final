@@ -51,7 +51,8 @@ fi
 
 # Redirect stdout and stderr to final.log and still output to console
 readonly RUN_LOG="$PWD/final.log"
-target_log_ready=false
+# Set once /mnt is known to be free, so cleanup only touches mounts this run made.
+target_mounted=false
 exec 4>&1 5>&2
 exec > >(tee -i "$RUN_LOG")
 log_pid=$!
@@ -62,10 +63,15 @@ finish_logging() {
     trap - EXIT
     exec 1>&4 2>&5
     wait "$log_pid" || status=1
-    if [[ "$target_log_ready" == true ]] && mountpoint -q /mnt; then
+    if [[ "$target_mounted" == true ]] && mountpoint -q /mnt; then
         if ! install -D -m 600 "$RUN_LOG" /mnt/var/log/final.log; then
             echo 'Could not save the installation log to the target system.' >&2
             status=1
+        fi
+        # After a failure, release the target so the installer can run again.
+        if (( status != 0 )); then
+            swapoff /mnt/opt/swap/swapfile 2>/dev/null || true
+            umount -R /mnt || echo 'Could not unmount /mnt. Run "umount -R /mnt" before retrying.' >&2
         fi
     fi
     exit "$status"
@@ -645,6 +651,7 @@ subvolumesetup() {
     mountallsubvol
 }
 
+target_mounted=true
 if [[ -n "$shared_efi_layout" ]]; then
     mkfs.ext4 -F "$partition3" || exit 1
     mount -t ext4 "$partition3" /mnt || exit 1
@@ -686,7 +693,6 @@ if ! mountpoint -q /mnt; then
     echo "ERROR! Failed to mount ${partition3} to /mnt."
     exit 1
 fi
-target_log_ready=true
 mkdir -p "/mnt$EFI_MOUNT" || exit 1
 mount -- "$partition2" "/mnt$EFI_MOUNT" || exit 1
 

@@ -59,6 +59,8 @@ readonly CHOSEN_FS='ext4'
 readonly USE_DETECTED_TIMEZONE='true'
 readonly CHOSEN_KEYBOARD_LAYOUT='us'
 readonly USING_SSD='true'
+# Set false to require a password for sudo.
+readonly SUDO_NOPASSWD='true'
 # OPTS: CyberRe, Cyberpunk, Shodan, Vimix, bsol, dedsec, fallout, minegrub
 readonly CHOSEN_GRUB_THEME="Vimix"
 
@@ -914,9 +916,17 @@ echo "KEYMAP=\$KEYMAP" > /etc/vconsole.conf
 echo "XKBLAYOUT=\$XKBLAYOUT" >> /etc/vconsole.conf
 echo "Keymap set to: \$KEYMAP"
 
-# Add sudo no password rights
-sed -i 's/^# %wheel ALL=(ALL) NOPASSWD: ALL/%wheel ALL=(ALL) NOPASSWD: ALL/' /etc/sudoers
-sed -i 's/^# %wheel ALL=(ALL:ALL) NOPASSWD: ALL/%wheel ALL=(ALL:ALL) NOPASSWD: ALL/' /etc/sudoers
+# Configure wheel sudo access using the setting at the top of the installer.
+if [[ "$SUDO_NOPASSWD" == true ]]; then
+    sed -i 's/^# %wheel ALL=(ALL) NOPASSWD: ALL/%wheel ALL=(ALL) NOPASSWD: ALL/' /etc/sudoers
+    sed -i 's/^# %wheel ALL=(ALL:ALL) NOPASSWD: ALL/%wheel ALL=(ALL:ALL) NOPASSWD: ALL/' /etc/sudoers
+else
+    sed -i 's/^%wheel ALL=(ALL) NOPASSWD: ALL/# %wheel ALL=(ALL) NOPASSWD: ALL/' /etc/sudoers
+    sed -i 's/^%wheel ALL=(ALL:ALL) NOPASSWD: ALL/# %wheel ALL=(ALL:ALL) NOPASSWD: ALL/' /etc/sudoers
+    sed -i 's/^# %wheel ALL=(ALL) ALL/%wheel ALL=(ALL) ALL/' /etc/sudoers
+    sed -i 's/^# %wheel ALL=(ALL:ALL) ALL/%wheel ALL=(ALL:ALL) ALL/' /etc/sudoers
+fi
+visudo -c
 
 # Add parallel downloading
 sed -i 's/^#ParallelDownloads/ParallelDownloads/' /etc/pacman.conf
@@ -1237,9 +1247,36 @@ echo "
 
 Installation log will be saved to /var/log/final.log on the installed system.
 If dual booting Windows, configure it to use UTC.
-Remove the installation media and reboot when ready.
+Remove the installation media when the machine restarts.
 -------------------------------------------------------------------------------
 "
+
+if [[ -z "$CHOSEN_DESKTOP" ]]; then
+    echo 'After reboot, run nmtui to connect to Wi-Fi if needed.'
+fi
+
+# Finish the log before releasing the installed system.
+exec 1>&4 2>&5
+wait "$log_pid"
+install -D -m 600 "$RUN_LOG" /mnt/var/log/final.log
+if swapon --show=NAME --noheadings | grep -Fxq /mnt/opt/swap/swapfile; then
+    swapoff /mnt/opt/swap/swapfile
+fi
+umount -R /mnt
+target_mounted=false
+if [[ "$luks_opened" == true ]]; then
+    cryptsetup close final-root
+    luks_opened=false
+fi
+
+if read -r -p 'Reboot now? [Y/n]: ' reboot_answer < /dev/tty; then
+    case "$reboot_answer" in
+        '' | y | Y | yes | YES) reboot ;;
+        *) echo 'Run reboot when ready.' ;;
+    esac
+else
+    echo 'Run reboot when ready.'
+fi
 
 # CHANGE: I actually want to keep the no password sudo rights
 # echo -ne "

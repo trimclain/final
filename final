@@ -64,7 +64,7 @@ echo -ne "
                     Fast Install New Arch Linux
 -------------------------------------------------------------------------------
 
-Verifying Arch Linux ISO is Booted
+Checking for the Arch Linux live environment
 
 "
 if [ ! -f /usr/bin/pacstrap ]; then
@@ -179,7 +179,7 @@ logo() {
    ██   ██ ██   ██ ██      ██   ██     ██      ██ ██  ██ ██ ██    ██  ██ ██
    ██   ██ ██   ██  ██████ ██   ██     ███████ ██ ██   ████  ██████  ██   ██
 -------------------------------------------------------------------------------
-            Please select presetup settings for your system
+            Configure your installation
 -------------------------------------------------------------------------------
 "
 }
@@ -193,7 +193,7 @@ filesystem() {
     fi
 
     echo -ne "
-    Please Select your file system for both boot and root
+    Select the root filesystem
     "
     # CHANGE: default to ext4
     options=("ext4" "btrfs" "luks" "exit")
@@ -208,7 +208,7 @@ filesystem() {
             ;;
         3) exit ;;
         *)
-            echo "Wrong option please select again"
+            echo "Invalid selection. Please try again."
             filesystem
             ;;
     esac
@@ -244,7 +244,7 @@ timezone() {
             export TIMEZONE=$new_timezone
             ;;
         *)
-            echo "Wrong option. Try again"
+            echo "Invalid selection. Please try again."
             timezone
             ;;
     esac
@@ -258,14 +258,14 @@ keymap() {
     fi
 
     echo -ne "
-    Please select key board layout from this list"
+    Select your keyboard layout"
     # These are default key maps as presented in official arch repo archinstall
     options=("us" "by" "ca" "cf" "cz" "de" "dk" "es" "et" "fa" "fi" "fr" "gr" "hu" "il" "it" "lt" "lv" "mk" "nl" "no" "pl" "ro" "ru" "se" "sg" "ua" "uk")
 
     select_option "${options[@]}"
     keymap=${options[$?]}
 
-    echo -ne "Your key boards layout: ${keymap} \n"
+    echo -ne "Selected keyboard layout: ${keymap} \n"
     export KEYMAP=$keymap
 }
 
@@ -292,7 +292,7 @@ drivessd() {
             export MOUNT_OPTIONS="noatime,compress=zstd,commit=120"
             ;;
         *)
-            echo "Wrong option. Try again"
+            echo "Invalid selection. Please try again."
             drivessd
             ;;
     esac
@@ -418,7 +418,7 @@ select_dual_boot_partition() {
 userinfo() {
     # Loop through user input until the user gives a valid username
     while true; do
-        read -r -p "Please enter username: " username
+        read -r -p "Enter a username: " username
         if [[ "${username,,}" =~ ^[a-z_]([a-z0-9_-]{0,31}|[a-z0-9_-]{0,30}\$)$ ]]; then
             break
         fi
@@ -502,7 +502,7 @@ clear
 logo
 keymap
 
-echo "Setting up mirrors for optimal download"
+echo "Selecting mirrors for faster downloads"
 iso=$(curl -4 ifconfig.io/country_code)
 timedatectl set-ntp true
 pacman -Sy
@@ -635,14 +635,14 @@ fi
 
 sync
 if ! mountpoint -q /mnt; then
-    echo "ERROR! Failed to mount ${partition3} to /mnt after multiple attempts."
+    echo "ERROR! Failed to mount ${partition3} to /mnt."
     exit 1
 fi
 mkdir -p "/mnt$EFI_MOUNT" || exit 1
 mount -- "$partition2" "/mnt$EFI_MOUNT" || exit 1
 
 if ! grep -qs '/mnt' /proc/mounts; then
-    echo "Drive is not mounted can not continue"
+    echo "The target filesystem is not mounted. Cannot continue."
     echo "Rebooting in 3 Seconds ..." && sleep 1
     echo "Rebooting in 2 Seconds ..." && sleep 1
     echo "Rebooting in 1 Second ..." && sleep 1
@@ -754,7 +754,7 @@ $INSTALL networkmanager networkmanager-openconnect dhcpcd
 systemctl enable NetworkManager
 echo -ne "
 -------------------------------------------------------------------------------
-                    Setting up mirrors for optimal download
+                    Selecting mirrors for faster downloads
 -------------------------------------------------------------------------------
 "
 $INSTALL pacman-contrib
@@ -764,12 +764,15 @@ cp /etc/pacman.d/mirrorlist /etc/pacman.d/mirrorlist.bak
 cpu_count=\$(nproc)
 echo -ne "
 -------------------------------------------------------------------------------
-                    You have \$cpu_count cores. And
-            changing the makeflags for \$cpu_count cores. Aswell as
-                changing the compression settings.
+                    Detected \$cpu_count logical CPUs
 -------------------------------------------------------------------------------
 "
 if [[ $TOTAL_MEM -gt 8000000 && -n "\$cpu_count" ]]; then
+    echo -ne "
+-------------------------------------------------------------------------------
+             Configuring parallel builds and compression
+-------------------------------------------------------------------------------
+"
     sed -i "s/#MAKEFLAGS=\"-j2\"/MAKEFLAGS=\"-j\$cpu_count\"/g" /etc/makepkg.conf
     sed -i "s/COMPRESSXZ=(xz -c -z -)/COMPRESSXZ=(xz -c -T \$cpu_count -z -)/g" /etc/makepkg.conf
 fi
@@ -895,7 +898,7 @@ fi
 
 echo -ne "
 -------------------------------------------------------------------------------
-               Creating (and Theming) Grub Boot Menu
+               Creating and theming the GRUB boot menu
 -------------------------------------------------------------------------------
 "
 # set kernel parameter for decrypting the drive
@@ -960,7 +963,7 @@ GRUB_WINDOWS
     fi
     grub-mkconfig -o /boot/grub/grub.cfg
 ) || exit \$?
-echo -e "All set!"
+echo -e "GRUB setup complete."
 
 echo -ne "
 -------------------------------------------------------------------------------

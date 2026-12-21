@@ -22,7 +22,7 @@ cat << EOF > "${KEYBOARD_CONFIG_FILE}"
 Section "InputClass"
     Identifier "Keyboard Repeat"
     MatchIsKeyboard "on"
-    Option "AutoRepeat" "400 25"
+    Option "AutoRepeat" "400 40"
 EndSection
 EOF
 echo "Done"

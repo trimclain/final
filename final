@@ -1070,6 +1070,31 @@ if [[ "$USING_SSD" == "true" ]]; then
     echo "  Weekly SSD trim enabled"
 fi
 
+if [[ -n "$CHOSEN_DESKTOP" ]]; then
+    # Mirror scripts/configure-{keyboard,mouse}.sh for the standalone installer.
+$INSTALL xf86-input-libinput
+    mkdir -p /etc/X11/xorg.conf.d
+    cat > /etc/X11/xorg.conf.d/60-keyboard.conf <<'KEYBOARD'
+Section "InputClass"
+    Identifier "Keyboard Repeat"
+    MatchIsKeyboard "on"
+    Option "AutoRepeat" "400 40"
+EndSection
+KEYBOARD
+    cat > /etc/X11/xorg.conf.d/61-mouse.conf <<'MOUSE'
+Section "InputClass"
+    Identifier "Mouse Configuration"
+    MatchIsPointer "on"
+    MatchIsTouchpad "off"
+    MatchIsTablet "off"
+    MatchDriver "libinput"
+    Option "AccelProfile" "flat"
+    Option "AccelSpeed" "0.0"
+EndSection
+MOUSE
+    echo "  Xorg keyboard and mouse preferences configured"
+fi
+
 if [[ "$LAPTOP" == "true" ]]; then
     # Mirror scripts/laptop/ here so the downloaded installer is standalone.
 $INSTALL xf86-input-libinput

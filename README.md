@@ -20,6 +20,10 @@ scrolling on Xorg, and suspend on lid close or power-button press.
 The default is `false`. Touchpad settings for Wayland belong in the
 desktop's configuration.
 
+When a desktop is selected, Xorg input defaults also use flat mouse
+acceleration at speed `0.0`, and keyboard repeat with a 400 ms delay and
+25 repeats per second. Wayland input settings remain desktop-specific.
+
 Swap uses zram with zstd compression, sized at half of RAM up to 8 GiB.
 It activates automatically at boot. No disk swapfile is created; hibernation
 requires a separate disk swap and resume configuration.

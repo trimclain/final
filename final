@@ -508,22 +508,25 @@ install_started=${install_started%%.*}
 echo "Selecting mirrors for faster downloads"
 iso=$(curl -4 ifconfig.io/country_code)
 timedatectl set-ntp true
-pacman -Sy
-pacman -S --noconfirm archlinux-keyring #update keyrings to latest to prevent packages failing to install
-pacman -S --noconfirm --needed pacman-contrib terminus-font
-setfont ter-v18b
+# Update signing keys without replacing the live ISO's libraries or tools.
+pacman -Sy --noconfirm --needed archlinux-keyring || exit 1
+if [[ -f /usr/share/kbd/consolefonts/ter-v18b.psf.gz ]]; then
+    setfont ter-v18b
+fi
 sed -i 's/^#ParallelDownloads/ParallelDownloads/' /etc/pacman.conf
-pacman -S --noconfirm --needed reflector rsync grub
-cp /etc/pacman.d/mirrorlist /etc/pacman.d/mirrorlist.backup
 echo -ne "
 -------------------------------------------------------------------------------
                     Setting up $iso mirrors for faster downloads
 -------------------------------------------------------------------------------
 "
-reflector -a 48 -c "$iso" --score 5 -f 5 -l 20 --sort rate --save /etc/pacman.d/mirrorlist
-if [[ $(grep -c "Server =" /etc/pacman.d/mirrorlist) -lt 5 ]]; then # check if there are less than 5 mirrors
-    cp /etc/pacman.d/mirrorlist.bak /etc/pacman.d/mirrorlist
+mirror_candidate=$(mktemp) || exit 1
+if reflector -a 48 -c "$iso" --score 5 -f 5 -l 20 --sort rate --save "$mirror_candidate" &&
+    [[ $(grep -c '^Server =' "$mirror_candidate") -ge 5 ]]; then
+    cp "$mirror_candidate" /etc/pacman.d/mirrorlist || exit 1
+else
+    echo 'Mirror selection failed. Using the existing ISO mirror list.' >&2
 fi
+rm -f "$mirror_candidate"
 
 if [ ! -d "/mnt" ]; then
     mkdir /mnt
@@ -533,7 +536,12 @@ echo -ne "
                     Installing Prerequisites
 -------------------------------------------------------------------------------
 "
-pacman -S --noconfirm --needed gptfdisk btrfs-progs glibc
+for tool in sgdisk partprobe mkfs.fat mkfs.ext4 mkfs.btrfs pacstrap; do
+    if ! command -v "$tool" >/dev/null; then
+        printf 'Missing installer tool %s. Boot a current official Arch ISO.\n' "$tool" >&2
+        exit 1
+    fi
+done
 echo -ne "
 -------------------------------------------------------------------------------
                     Formatting Disk
@@ -678,9 +686,6 @@ echo -ne "
                     GRUB BIOS Bootloader Install & Check
 -------------------------------------------------------------------------------
 "
-if [[ ! -d "/sys/firmware/efi" ]]; then
-    grub-install --boot-directory=/mnt/boot "${DISK}"
-fi
 echo -ne "
 -------------------------------------------------------------------------------
                     Checking for low memory systems <8G
@@ -812,7 +817,7 @@ sed -i 's/^#Color/Color\nILoveCandy/' /etc/pacman.conf
 
 # Enable multilib
 sed -i "/\[multilib\]/,/Include/"'s/^#//' /etc/pacman.conf
-pacman -Sy --noconfirm --needed
+pacman -Syu --noconfirm --needed || exit 1
 
 echo -ne "
 -------------------------------------------------------------------------------
@@ -897,6 +902,8 @@ GRUB EFI Bootloader Install & Check
 
 if [[ -d "/sys/firmware/efi" ]]; then
     grub-install --target=x86_64-efi --efi-directory="${EFI_MOUNT}" --bootloader-id=GRUB || exit 1
+else
+    grub-install --target=i386-pc "${DISK}" || exit 1
 fi
 
 echo -ne "
@@ -988,8 +995,14 @@ echo -ne "
                           Install Paru and Flatpak
 -------------------------------------------------------------------------------
 "
-git clone https://aur.archlinux.org/paru-bin.git /opt/paru-bin && chown -R "\$USERNAME": /opt/paru-bin
-pushd /opt/paru-bin && makepkg --noconfirm -si && popd
+install -d -o "\$USERNAME" -g "\$(id -gn "\$USERNAME")" /opt/paru-bin || exit 1
+if [[ ! -d /opt/paru-bin/.git ]]; then
+    runuser -u "\$USERNAME" -- git clone https://aur.archlinux.org/paru-bin.git /opt/paru-bin || exit 1
+fi
+(
+    cd /opt/paru-bin || exit 1
+    runuser -u "\$USERNAME" -- makepkg --noconfirm -si
+) || exit 1
 $INSTALL flatpak
 # Arch does this by default
 #flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo

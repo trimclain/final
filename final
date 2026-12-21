@@ -838,7 +838,6 @@ sed -i 's/^#\(en_US.UTF-8 UTF-8\)/\1/' /etc/locale.gen
 sed -i 's/^#\(de_DE.UTF-8 UTF-8\)/\1/' /etc/locale.gen
 sed -i 's/^#\(${LOCALE_TIME} UTF-8\)/\1/' /etc/locale.gen
 locale-gen
-# TODO: do I need to run 'hwclock --systohc'
 printf 'LANG=en_US.UTF-8\nLC_TIME=${LOCALE_TIME}\n' > /etc/locale.conf
 test -f "/usr/share/zoneinfo/\$TIMEZONE"
 ln -sf "/usr/share/zoneinfo/\$TIMEZONE" /etc/localtime
@@ -1023,7 +1022,11 @@ echo -ne "
                     Enabling Essential Services
 -------------------------------------------------------------------------------
 "
-ntpd -qg
+if ntpd -qg; then
+    hwclock --systohc --utc
+else
+    echo 'Time synchronization failed. NTP will retry after boot; the hardware clock was not updated.' >&2
+fi
 systemctl enable ntpd.service
 echo "  NTP enabled"
 systemctl disable dhcpcd.service
@@ -1125,6 +1128,7 @@ echo "
 -------------------------------------------------------------------------------
 
 Installation log will be saved to /var/log/final.log on the installed system.
+If dual booting Windows, configure it to use UTC.
 Remove the installation media and reboot when ready.
 -------------------------------------------------------------------------------
 "

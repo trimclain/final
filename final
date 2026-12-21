@@ -702,15 +702,20 @@ echo -ne "
 -------------------------------------------------------------------------------
 "
 base_packages=(base base-devel "$CHOSEN_KERNEL" linux-firmware)
+if grep -q "GenuineIntel" /proc/cpuinfo; then
+    base_packages+=(intel-ucode)
+elif grep -q "AuthenticAMD" /proc/cpuinfo; then
+    base_packages+=(amd-ucode)
+else
+    echo "Unable to determine CPU vendor. Skipping microcode installation."
+fi
 if [[ -d "/sys/firmware/efi" ]]; then
     base_packages+=(efibootmgr)
 fi
-if ! pacstrap /mnt "${base_packages[@]}" --noconfirm --needed; then
+if ! pacstrap -K /mnt "${base_packages[@]}" --noconfirm --needed; then
     echo "ERROR: Failed to install the base system with $CHOSEN_KERNEL." >&2
     exit 1
 fi
-echo "keyserver hkp://keyserver.ubuntu.com" >> /mnt/etc/pacman.d/gnupg/gpg.conf
-cp /etc/pacman.d/mirrorlist /mnt/etc/pacman.d/mirrorlist
 
 genfstab -U /mnt >> /mnt/etc/fstab
 echo "
@@ -849,22 +854,6 @@ sed -i 's/^#Color/Color\nILoveCandy/' /etc/pacman.conf
 # Enable multilib
 sed -i "/\[multilib\]/,/Include/"'s/^#//' /etc/pacman.conf
 pacman -Syu --noconfirm --needed || exit 1
-
-echo -ne "
--------------------------------------------------------------------------------
-                    Installing Microcode
--------------------------------------------------------------------------------
-"
-# determine processor type and install microcode
-if grep -q "GenuineIntel" /proc/cpuinfo; then
-    echo "Installing Intel microcode"
-$INSTALL intel-ucode
-elif grep -q "AuthenticAMD" /proc/cpuinfo; then
-    echo "Installing AMD microcode"
-$INSTALL amd-ucode
-else
-    echo "Unable to determine CPU vendor. Skipping microcode installation."
-fi
 
 echo -ne "
 -------------------------------------------------------------------------------

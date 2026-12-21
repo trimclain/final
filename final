@@ -20,6 +20,7 @@ readonly _VERSION="v0.1.0"
 ###############################################################################
 # My Settings to not even use the interactive menu
 ###############################################################################
+# OPTS: ext4, btrfs, luks (Btrfs with an encrypted root; /boot stays unencrypted)
 readonly CHOSEN_FS='ext4'
 readonly USE_DETECTED_TIMEZONE='true'
 readonly CHOSEN_KEYBOARD_LAYOUT='us'
@@ -53,6 +54,9 @@ fi
 readonly RUN_LOG="$PWD/final.log"
 # Set once /mnt is known to be free, so cleanup only touches mounts this run made.
 target_mounted=false
+luks_opened=false
+ENCRYPTED_PARTITION_UUID=""
+LUKS_DISCARD_OPTION=""
 exec 4>&1 5>&2
 exec > >(tee -i "$RUN_LOG")
 log_pid=$!
@@ -74,9 +78,14 @@ finish_logging() {
             umount -R /mnt || echo 'Could not unmount /mnt. Run "umount -R /mnt" before retrying.' >&2
         fi
     fi
+    if (( status != 0 )) && [[ "$luks_opened" == true ]]; then
+        cryptsetup close final-root || echo 'Could not close /dev/mapper/final-root. Close it before retrying.' >&2
+    fi
     exit "$status"
 }
 trap finish_logging EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 echo -ne "
 -------------------------------------------------------------------------------
@@ -208,35 +217,43 @@ logo() {
 -------------------------------------------------------------------------------
 "
 }
-# @description This function will handle file systems. At this movement we are handling only
-# btrfs and ext4. Others will be added in future.
+# Choose the root filesystem; LUKS uses Btrfs inside an encrypted container.
 filesystem() {
     if [[ -n "$CHOSEN_FS" ]]; then
-        echo "[CONFIG] Using file system: $CHOSEN_FS"
-        export FS="$CHOSEN_FS"
-        return
+        FS=$CHOSEN_FS
+    else
+        echo 'Select the root filesystem'
+        select_option "ext4" "btrfs" "luks (encrypted Btrfs)" "exit"
+        case $? in
+            0) FS=ext4 ;;
+            1) FS=btrfs ;;
+            2) FS=luks ;;
+            *) exit 1 ;;
+        esac
     fi
-
-    echo -ne "
-    Select the root filesystem
-    "
-    # CHANGE: default to ext4
-    options=("ext4" "btrfs" "luks" "exit")
-    select_option "${options[@]}"
-
-    case $? in
-        0) export FS=btrfs ;;
-        1) export FS=ext4 ;;
-        2)
-            set_password "LUKS_PASSWORD"
-            export FS=luks
-            ;;
-        3) exit ;;
-        *)
-            echo "Invalid selection. Please try again."
-            filesystem
-            ;;
+    case $FS in
+        ext4|btrfs|luks) export FS ;;
+        *) echo "Unsupported filesystem: $FS" >&2; exit 1 ;;
     esac
+}
+
+luks_password() {
+    local password1 password2
+    printf 'Enter the disk passphrase using keyboard layout %s.\n' "$KEYMAP"
+    while true; do
+        IFS= read -rs -p 'Disk passphrase: ' password1 || exit 1
+        echo
+        IFS= read -rs -p 'Re-enter disk passphrase: ' password2 || exit 1
+        echo
+        if [[ -z "$password1" ]]; then
+            echo 'The passphrase cannot be empty.'
+        elif [[ "$password1" != "$password2" ]]; then
+            echo 'The passphrases do not match.'
+        else
+            LUKS_PASSWORD=$password1
+            return
+        fi
+    done
 }
 
 # @description Detects and sets timezone.
@@ -265,22 +282,21 @@ timezone() {
 }
 # @description Set user's keyboard mapping.
 keymap() {
+    local layout
     if [[ -n "$CHOSEN_KEYBOARD_LAYOUT" ]]; then
         echo "[CONFIG] Using default keyboard layout: $CHOSEN_KEYBOARD_LAYOUT"
-        export KEYMAP="$CHOSEN_KEYBOARD_LAYOUT"
-        return
+        layout=$CHOSEN_KEYBOARD_LAYOUT
+    else
+        echo 'Select your keyboard layout'
+        options=("us" "by" "ca" "cf" "cz" "de" "dk" "es" "et" "fa" "fi" "fr" "gr" "hu" "il" "it" "lt" "lv" "mk" "nl" "no" "pl" "ro" "ru" "se" "sg" "ua" "uk")
+        select_option "${options[@]}"
+        layout=${options[$?]}
+        echo "Selected keyboard layout: $layout"
     fi
-
-    echo -ne "
-    Select your keyboard layout"
-    # These are default key maps as presented in official arch repo archinstall
-    options=("us" "by" "ca" "cf" "cz" "de" "dk" "es" "et" "fa" "fi" "fr" "gr" "hu" "il" "it" "lt" "lv" "mk" "nl" "no" "pl" "ro" "ru" "se" "sg" "ua" "uk")
-
-    select_option "${options[@]}"
-    keymap=${options[$?]}
-
-    echo -ne "Selected keyboard layout: ${keymap} \n"
-    export KEYMAP=$keymap
+    export XKBLAYOUT=$layout
+    export KEYMAP=$layout
+    # Swedish uses different names for its X11 layout and console map.
+    [[ "$KEYMAP" != se ]] || KEYMAP=sv-latin1
 }
 
 # @description Choose whether drive is SSD or not.
@@ -533,6 +549,11 @@ timezone
 clear
 logo
 keymap
+if [[ "$FS" == luks ]]; then
+    loadkeys "$KEYMAP" || exit 1
+    [[ ! -e /dev/mapper/final-root ]] || { echo 'Mapping final-root is already in use.' >&2; exit 1; }
+    luks_password
+fi
 
 set -Ee -o pipefail
 trap 'printf "Installation failed at line %s. See final.log.\n" "$LINENO" >&2' ERR
@@ -571,7 +592,7 @@ echo -ne "
                     Installing Prerequisites
 -------------------------------------------------------------------------------
 "
-for tool in sgdisk partprobe mkfs.fat mkfs.ext4 mkfs.btrfs pacstrap; do
+for tool in sgdisk partprobe mkfs.fat mkfs.ext4 mkfs.btrfs cryptsetup pacstrap; do
     if ! command -v "$tool" >/dev/null; then
         printf 'Missing installer tool %s. Boot a current official Arch ISO.\n' "$tool" >&2
         exit 1
@@ -630,11 +651,12 @@ echo -ne "
 createsubvolumes() {
     btrfs subvolume create /mnt/@
     btrfs subvolume create /mnt/@home
+    btrfs subvolume set-default /mnt/@
 }
 
 # @description Mount all btrfs subvolumes after root has been mounted.
 mountallsubvol() {
-    mount -o "${MOUNT_OPTIONS}",subvol=@home "${partition3}" /mnt/home
+    mount -o "${MOUNT_OPTIONS}",subvol=@home "${BTRFS_DEVICE}" /mnt/home
 }
 
 # @description BTRFS subvolulme creation and mounting.
@@ -644,7 +666,7 @@ subvolumesetup() {
     # unmount root to remount with subvolume
     umount /mnt
     # mount @ subvolume
-    mount -o "${MOUNT_OPTIONS}",subvol=@ "${partition3}" /mnt
+    mount -o "${MOUNT_OPTIONS}",subvol=@ "${BTRFS_DEVICE}" /mnt
     # make directories home, .snapshots, var, tmp
     mkdir -p /mnt/home
     # mount subvolumes
@@ -664,33 +686,35 @@ else
         partition3=${DISK}3
     fi
 
-    if [[ "${FS}" == "btrfs" ]]; then
-        mkfs.fat -F32 -n "EFIBOOT" "${partition2}"
-        mkfs.btrfs -f "${partition3}"
-        mount -t btrfs "${partition3}" /mnt
+    if [[ "$FS" == btrfs || "$FS" == luks ]]; then
+        mkfs.fat -F32 -n "EFIBOOT" "$partition2"
+        BTRFS_DEVICE=$partition3
+        if [[ "$FS" == luks ]]; then
+            printf '%s' "$LUKS_PASSWORD" | cryptsetup luksFormat --type luks2 --batch-mode --key-file - "$partition3"
+            luks_open_options=()
+            if [[ "$USING_SSD" == true ]]; then
+                luks_open_options+=(--allow-discards)
+                LUKS_DISCARD_OPTION=:allow-discards
+            fi
+            printf '%s' "$LUKS_PASSWORD" | cryptsetup open "${luks_open_options[@]}" --key-file - "$partition3" final-root
+            luks_opened=true
+            unset LUKS_PASSWORD
+            BTRFS_DEVICE=/dev/mapper/final-root
+            ENCRYPTED_PARTITION_UUID=$(cryptsetup luksUUID "$partition3")
+        fi
+        mkfs.btrfs -f "$BTRFS_DEVICE"
+        mount -t btrfs "$BTRFS_DEVICE" /mnt
         subvolumesetup
     elif [[ "${FS}" == "ext4" ]]; then
         mkfs.fat -F32 -n "EFIBOOT" "${partition2}"
         mkfs.ext4 "${partition3}"
         mount -t ext4 "${partition3}" /mnt
-    elif [[ "${FS}" == "luks" ]]; then
-        mkfs.fat -F32 "${partition2}"
-        # enter luks password to cryptsetup and format root partition
-        echo -n "${LUKS_PASSWORD}" | cryptsetup -y -v luksFormat "${partition3}" -
-        # open luks container and ROOT will be place holder
-        echo -n "${LUKS_PASSWORD}" | cryptsetup open "${partition3}" ROOT -
-        # now format that container
-        mkfs.btrfs "${partition3}"
-        # create subvolumes for btrfs
-        mount -t btrfs "${partition3}" /mnt
-        subvolumesetup
-        ENCRYPTED_PARTITION_UUID=$(blkid -s UUID -o value "${partition3}")
     fi
 fi
 
 sync
 if ! mountpoint -q /mnt; then
-    echo "ERROR! Failed to mount ${partition3} to /mnt."
+    echo "ERROR! Failed to mount ${BTRFS_DEVICE:-$partition3} to /mnt."
     exit 1
 fi
 mkdir -p "/mnt$EFI_MOUNT" || exit 1
@@ -702,6 +726,12 @@ echo -ne "
 -------------------------------------------------------------------------------
 "
 base_packages=(base base-devel "$CHOSEN_KERNEL" linux-firmware)
+if [[ "$FS" == btrfs || "$FS" == luks ]]; then
+    base_packages+=(btrfs-progs)
+fi
+if [[ "$FS" == luks ]]; then
+    base_packages+=(cryptsetup)
+fi
 if grep -q "GenuineIntel" /proc/cpuinfo; then
     base_packages+=(intel-ucode)
 elif grep -q "AuthenticAMD" /proc/cpuinfo; then
@@ -776,7 +806,7 @@ if grep -Eq '\[8086:[[:xdigit:]]{4}\]' <<< "$display_devices"; then
 fi
 
 INSTALL="pacman -S --noconfirm --needed"
-arch-chroot /mnt /usr/bin/env "KEYMAP=$KEYMAP" "TIMEZONE=$TIMEZONE" \
+arch-chroot /mnt /usr/bin/env "KEYMAP=$KEYMAP" "XKBLAYOUT=$XKBLAYOUT" "TIMEZONE=$TIMEZONE" \
     "MIRROR_COUNTRY=$iso" \
     "USERNAME=$USERNAME" "NAME_OF_MACHINE=$NAME_OF_MACHINE" \
     /bin/bash -se -o pipefail -- "$DUAL_BOOT_PARTITION" 3< <(printf '%s\n' "$PASSWORD") << EOF
@@ -842,7 +872,7 @@ ln -sf "/usr/share/zoneinfo/\$TIMEZONE" /etc/localtime
 
 # Set keymaps
 echo "KEYMAP=\$KEYMAP" > /etc/vconsole.conf
-echo "XKBLAYOUT=\$KEYMAP" >> /etc/vconsole.conf
+echo "XKBLAYOUT=\$XKBLAYOUT" >> /etc/vconsole.conf
 echo "Keymap set to: \$KEYMAP"
 
 # Add sudo no password rights
@@ -902,12 +932,11 @@ echo "\$USERNAME and root passwords set"
 printf '%s\n' "\$NAME_OF_MACHINE" > /etc/hostname
 # TODO: do I want to set root password?
 
-if [[ ${FS} == "luks" ]]; then
-# Making sure to edit mkinitcpio conf if luks is selected
-# add encrypt in mkinitcpio.conf before filesystems in hooks
-    sed -i 's/filesystems/encrypt filesystems/g' /etc/mkinitcpio.conf
-# making mkinitcpio with linux kernel
-    mkinitcpio -p "${CHOSEN_KERNEL}"
+if [[ "$FS" == luks ]]; then
+    # Use the busybox encrypt hook with cryptdevice= below, including the boot keymap.
+    sed -i 's/^HOOKS=.*/HOOKS=(base udev autodetect microcode modconf kms keyboard keymap consolefont block encrypt filesystems fsck)/' /etc/mkinitcpio.conf
+    mkinitcpio -P
+    printf '%s\n' 'GRUB_CMDLINE_LINUX="cryptdevice=UUID=$ENCRYPTED_PARTITION_UUID:final-root$LUKS_DISCARD_OPTION root=/dev/mapper/final-root"' >> /etc/default/grub
 fi
 
 echo -ne "
@@ -936,10 +965,6 @@ echo -ne "
                Creating and theming the GRUB boot menu
 -------------------------------------------------------------------------------
 "
-# set kernel parameter for decrypting the drive
-if [[ "${FS}" == "luks" ]]; then
-    sed -i "s%GRUB_CMDLINE_LINUX_DEFAULT=\"%GRUB_CMDLINE_LINUX_DEFAULT=\"cryptdevice=UUID=${ENCRYPTED_PARTITION_UUID}:ROOT root=/dev/mapper/ROOT %g" /etc/default/grub
-fi
 # set kernel parameter for adding splash screen
 sed -i 's/GRUB_CMDLINE_LINUX_DEFAULT="[^"]*/& splash /' /etc/default/grub
 

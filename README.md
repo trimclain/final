@@ -14,3 +14,14 @@ the target kernel when it recognizes a supported NVIDIA GPU.
 
 On UEFI systems, follow the installer prompts for dual boot. Review what
 will be formatted before confirming.
+
+## Root filesystem
+
+Set `CHOSEN_FS` in `final` to `ext4` (default), `btrfs`, or `luks`.
+An empty value shows the filesystem menu. `luks` creates a LUKS2-encrypted
+Btrfs root with `@` and `@home` subvolumes; `/boot` stays unencrypted.
+The installer asks for a separate disk passphrase and prompts for it again
+at boot. Keep that passphrase safe: it is not saved in the installed system.
+With `USING_SSD=true`, encrypted volumes allow discard passthrough so TRIM
+can reach the SSD. This exposes which blocks are unused on the encrypted disk.
+Shared Windows EFI reinstalls currently use ext4, regardless of this setting.

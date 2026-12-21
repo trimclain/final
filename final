@@ -65,7 +65,7 @@ readonly CHOSEN_GRUB_THEME="Vimix"
 # Default: "en_US.UTF-8"
 readonly LOCALE_TIME="en_GB.UTF-8"
 readonly DEFAULT_HOSTNAME="arch"
-# OPTS: qtile, kde, xfce, hyprland (empty skips desktop installation)
+# OPTS: qtile, kde, xfce, hyprland, awesome (empty skips desktop installation)
 readonly CHOSEN_DESKTOP="qtile"
 # Set FINAL_KERNEL=linux to install the regular Arch kernel.
 readonly CHOSEN_KERNEL="${FINAL_KERNEL:-linux-lts}"
@@ -1138,9 +1138,13 @@ $INSTALL qtile python-psutil python-iwlib python-libcst
 $INSTALL dmenu rofi slock xss-lock dunst picom polkit-kde-agent
     # Azote's X11 wallpaper support needs both feh and python-xlib.
 $INSTALL azote feh python-xlib
-    # at least one terminal is needed
-$INSTALL alacritty
+$INSTALL kitty
     sddm_session=/usr/share/xsessions/qtile.desktop
+elif [[ "${CHOSEN_DESKTOP}" == "awesome" ]]; then
+    # AwesomeWM
+$INSTALL awesome dmenu rofi slock xss-lock picom polkit-kde-agent
+$INSTALL kitty
+    sddm_session=/usr/share/xsessions/awesome.desktop
 elif [[ "${CHOSEN_DESKTOP}" == "kde" ]]; then
     # kde plasma
 $INSTALL plasma-meta kde-applications-meta
@@ -1162,7 +1166,8 @@ fi
 
 # Build brightnessctl from upstream for changes newer than the packaged release.
 # Skip the build when brightnessctl is already available.
-if [[ "${CHOSEN_DESKTOP}" == qtile || "${CHOSEN_DESKTOP}" == hyprland ]]; then
+if [[ "${CHOSEN_DESKTOP}" == qtile || "${CHOSEN_DESKTOP}" == hyprland ||
+      "${CHOSEN_DESKTOP}" == awesome ]]; then
     if ! command -v brightnessctl > /dev/null; then
         (
             brightness_tmp=\$(mktemp -d)

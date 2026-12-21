@@ -18,13 +18,13 @@ Both exit without starting installation and can be run without root.
 When a desktop is selected, the installer also installs and enables the
 `archlinux-simplyblack` SDDM theme. If theme setup fails, installation
 continues with the default greeter.
-Set `CHOSEN_DESKTOP` in `final` to `qtile`, `kde`, `xfce`, or `hyprland`
+Set `CHOSEN_DESKTOP` in `final` to `qtile`, `kde`, `xfce`, `hyprland`, or `awesome`
 (an empty value skips desktop installation). The first login preselects
-that desktop: Qtile and Xfce use X11; KDE Plasma and Hyprland use Wayland.
+that desktop: Qtile, Xfce, and AwesomeWM use X11; KDE Plasma and Hyprland use Wayland.
 Later logins remember the last selected session. Hyprland includes the
 Quickshell dependencies and utilities, Kitty, and
 desktop portals for screen sharing and file dialogs.
-Qtile and Hyprland build `brightnessctl` from upstream source for changes
+Qtile, Hyprland, and AwesomeWM build `brightnessctl` from upstream source for changes
 newer than the packaged release, unless it is already installed.
 
 The installer always clones `trimclain/.dotfiles` and runs `make`, then

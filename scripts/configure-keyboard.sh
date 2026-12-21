@@ -22,6 +22,8 @@ cat << EOF > "${KEYBOARD_CONFIG_FILE}"
 Section "InputClass"
     Identifier "Keyboard Repeat"
     MatchIsKeyboard "on"
+    # AutoRepeat uses delay and interval in ms: 40 ms = 25 repeats/sec.
+    # Equivalent to: xset r rate 400 25
     Option "AutoRepeat" "400 40"
 EndSection
 EOF

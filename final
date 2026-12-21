@@ -1135,7 +1135,9 @@ sddm_session=''
 if [[ "${CHOSEN_DESKTOP}" == "qtile" ]]; then
     # qtile
 $INSTALL qtile python-psutil python-iwlib python-libcst
-$INSTALL dmenu rofi slock xss-lock dunst picom feh
+$INSTALL dmenu rofi slock xss-lock dunst picom polkit-kde-agent
+    # Azote's X11 wallpaper support needs both feh and python-xlib.
+$INSTALL azote feh python-xlib
     # at least one terminal is needed
 $INSTALL alacritty
     sddm_session=/usr/share/xsessions/qtile.desktop

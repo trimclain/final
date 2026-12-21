@@ -50,8 +50,27 @@ fi
 ###############################################################################
 
 # Redirect stdout and stderr to final.log and still output to console
-exec > >(tee -i final.log)
+readonly RUN_LOG="$PWD/final.log"
+target_log_ready=false
+exec 4>&1 5>&2
+exec > >(tee -i "$RUN_LOG")
+log_pid=$!
 exec 2>&1
+
+finish_logging() {
+    local status=$?
+    trap - EXIT
+    exec 1>&4 2>&5
+    wait "$log_pid" || status=1
+    if [[ "$target_log_ready" == true ]] && mountpoint -q /mnt; then
+        if ! install -D -m 600 "$RUN_LOG" /mnt/var/log/final.log; then
+            echo 'Could not save the installation log to the target system.' >&2
+            status=1
+        fi
+    fi
+    exit "$status"
+}
+trap finish_logging EXIT
 
 echo -ne "
 -------------------------------------------------------------------------------
@@ -684,6 +703,7 @@ if ! mountpoint -q /mnt; then
     echo "ERROR! Failed to mount ${partition3} to /mnt."
     exit 1
 fi
+target_log_ready=true
 mkdir -p "/mnt$EFI_MOUNT" || exit 1
 mount -- "$partition2" "/mnt$EFI_MOUNT" || exit 1
 
@@ -1104,7 +1124,7 @@ echo "
                        Installed Arch Linux in $install_duration
 -------------------------------------------------------------------------------
 
-Installation log saved to final.log.
+Installation log will be saved to /var/log/final.log on the installed system.
 Remove the installation media and reboot when ready.
 -------------------------------------------------------------------------------
 "

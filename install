@@ -32,12 +32,16 @@ done
 
 [[ "$SILENT" == "true" ]] || echo "Installing the final script..."
 
+# Download next to the target and replace ./final only after a complete download.
+tmp=$(mktemp final.XXXXXX) || exit 1
+trap 'rm -f "$tmp"' EXIT
+url="https://raw.githubusercontent.com/trimclain/final/$TAG/final"
 if [[ "$SILENT" == "true" ]]; then
-    curl -fsSL "https://raw.githubusercontent.com/trimclain/final/$TAG/final" --output final
+    curl -fsSL "$url" --output "$tmp"
 else
-    curl -fL# "https://raw.githubusercontent.com/trimclain/final/$TAG/final" --output final
-fi
+    curl -fL# "$url" --output "$tmp"
+fi || { echo "Download failed: $url" >&2; exit 1; }
 
-chmod 755 final
+chmod 755 "$tmp" && mv "$tmp" final || exit 1
 
 [[ "$SILENT" == "true" ]] || echo "${GREEN}Installation finished. Run ./final${RESET}"

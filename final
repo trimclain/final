@@ -65,6 +65,7 @@ readonly CHOSEN_GRUB_THEME="Vimix"
 # Default: "en_US.UTF-8"
 readonly LOCALE_TIME="en_GB.UTF-8"
 readonly DEFAULT_HOSTNAME="arch"
+# OPTS: qtile, kde, xfce, hyprland (empty skips desktop installation)
 readonly CHOSEN_DESKTOP="qtile"
 # Set FINAL_KERNEL=linux to install the regular Arch kernel.
 readonly CHOSEN_KERNEL="${FINAL_KERNEL:-linux-lts}"
@@ -1146,6 +1147,15 @@ elif [[ "${CHOSEN_DESKTOP}" == "xfce" ]]; then
     # xfce 4
 $INSTALL xfce4 xfce4-goodies
     sddm_session=/usr/share/xsessions/xfce.desktop
+elif [[ "${CHOSEN_DESKTOP}" == "hyprland" ]]; then
+    # Hyprland
+$INSTALL hyprland xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
+$INSTALL hyprpolkitagent qt5-wayland qt6-wayland wl-clipboard libnotify
+    # Quickshell provides the bar, notifications, wallpaper and menus.
+$INSTALL quickshell upower
+$INSTALL hyprlock hypridle hyprsunset hyprpicker nwg-look gnome-themes-extra
+$INSTALL kitty
+    sddm_session=/usr/share/wayland-sessions/hyprland.desktop
 fi
 
 # Seed the first login selection without overwriting an existing session history.

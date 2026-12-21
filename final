@@ -842,7 +842,7 @@ echo -ne "
 -------------------------------------------------------------------------------
 "
 $INSTALL pacman-contrib
-$INSTALL reflector rsync grub arch-install-scripts ntp
+$INSTALL reflector rsync grub arch-install-scripts
 printf '%s\n' '--age 48' '--protocol https' '--fastest 5' \
     '--latest 20' '--sort rate' '--save /etc/pacman.d/mirrorlist' > /etc/xdg/reflector/reflector.conf
 if [[ \$MIRROR_COUNTRY =~ ^[A-Z]{2}$ ]]; then
@@ -938,7 +938,6 @@ printf '%s:%s\n' root "\$account_password" "\$USERNAME" "\$account_password" | c
 unset account_password
 echo "\$USERNAME and root passwords set"
 printf '%s\n' "\$NAME_OF_MACHINE" > /etc/hostname
-# TODO: do I want to set root password?
 
 if [[ "$FS" == luks ]]; then
     # Use the busybox encrypt hook with cryptdevice= below, including the boot keymap.
@@ -1031,13 +1030,9 @@ echo -ne "
                     Enabling Essential Services
 -------------------------------------------------------------------------------
 "
-if ntpd -qg; then
-    hwclock --systohc --utc
-else
-    echo 'Time synchronization failed. NTP will retry after boot; the hardware clock was not updated.' >&2
-fi
-systemctl enable ntpd.service
-echo "  NTP enabled"
+hwclock --systohc --utc
+systemctl enable systemd-timesyncd.service
+echo "  Time synchronization enabled"
 systemctl enable NetworkManager.service
 echo "  NetworkManager enabled"
 systemctl enable reflector.timer

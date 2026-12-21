@@ -437,7 +437,7 @@ userinfo() {
             echo -ne "ERROR! Passwords do not match. \n"
         fi
     done
-    export PASSWORD=$PASSWORD1
+    PASSWORD=$PASSWORD1
 
     if [[ -n "$DEFAULT_HOSTNAME" ]]; then
         export NAME_OF_MACHINE="$DEFAULT_HOSTNAME"
@@ -732,7 +732,12 @@ if grep -Eq 'Integrated Graphics Controller|Intel Corporation UHD' <<< "$display
 fi
 
 INSTALL="pacman -S --noconfirm --needed"
-arch-chroot /mnt /usr/bin/env "KEYMAP=$KEYMAP" /bin/bash -s -- "$DUAL_BOOT_PARTITION" << EOF || exit $?
+arch-chroot /mnt /usr/bin/env "KEYMAP=$KEYMAP" "TIMEZONE=$TIMEZONE" \
+    "USERNAME=$USERNAME" "NAME_OF_MACHINE=$NAME_OF_MACHINE" \
+    /bin/bash -s -- "$DUAL_BOOT_PARTITION" 3< <(printf '%s\n' "$PASSWORD") << EOF || exit $?
+
+IFS= read -r account_password <&3 || exit 1
+exec 3<&-
 
 echo -ne "
 -------------------------------------------------------------------------------
@@ -756,18 +761,17 @@ $INSTALL pacman-contrib
 $INSTALL reflector rsync grub arch-install-scripts ntp
 cp /etc/pacman.d/mirrorlist /etc/pacman.d/mirrorlist.bak
 
-nc=$(grep -c ^"cpu cores" /proc/cpuinfo)
+cpu_count=\$(nproc)
 echo -ne "
 -------------------------------------------------------------------------------
-                    You have " $nc" cores. And
-            changing the makeflags for " $nc" cores. Aswell as
+                    You have \$cpu_count cores. And
+            changing the makeflags for \$cpu_count cores. Aswell as
                 changing the compression settings.
 -------------------------------------------------------------------------------
 "
-TOTAL_MEM=$(grep -i 'memtotal' /proc/meminfo | grep -o '[[:digit:]]*')
-if [[ $TOTAL_MEM -gt 8000000 && -n "$nc" ]]; then
-    sed -i "s/#MAKEFLAGS=\"-j2\"/MAKEFLAGS=\"-j$nc\"/g" /etc/makepkg.conf
-    sed -i "s/COMPRESSXZ=(xz -c -z -)/COMPRESSXZ=(xz -c -T $nc -z -)/g" /etc/makepkg.conf
+if [[ $TOTAL_MEM -gt 8000000 && -n "\$cpu_count" ]]; then
+    sed -i "s/#MAKEFLAGS=\"-j2\"/MAKEFLAGS=\"-j\$cpu_count\"/g" /etc/makepkg.conf
+    sed -i "s/COMPRESSXZ=(xz -c -z -)/COMPRESSXZ=(xz -c -T \$cpu_count -z -)/g" /etc/makepkg.conf
 fi
 echo -ne "
 -------------------------------------------------------------------------------
@@ -779,16 +783,16 @@ sed -i 's/^#\(en_US.UTF-8 UTF-8\)/\1/' /etc/locale.gen
 sed -i 's/^#\(de_DE.UTF-8 UTF-8\)/\1/' /etc/locale.gen
 locale-gen
 # TODO: do I need to run 'hwclock --systohc'
-timedatectl --no-ask-password set-timezone ${TIMEZONE}
+timedatectl --no-ask-password set-timezone "\$TIMEZONE"
 timedatectl --no-ask-password set-ntp 1
 #
 localectl --no-ask-password set-locale LANG="en_US.UTF-8" LC_TIME=${LOCALE_TIME}
-ln -s /usr/share/zoneinfo/${TIMEZONE} /etc/localtime
+ln -s "/usr/share/zoneinfo/\$TIMEZONE" /etc/localtime
 
 # Set keymaps
-echo "KEYMAP=${KEYMAP}" > /etc/vconsole.conf
-echo "XKBLAYOUT=${KEYMAP}" >> /etc/vconsole.conf
-echo "Keymap set to: ${KEYMAP}"
+echo "KEYMAP=\$KEYMAP" > /etc/vconsole.conf
+echo "XKBLAYOUT=\$KEYMAP" >> /etc/vconsole.conf
+echo "Keymap set to: \$KEYMAP"
 
 # Add sudo no password rights
 sed -i 's/^# %wheel ALL=(ALL) NOPASSWD: ALL/%wheel ALL=(ALL) NOPASSWD: ALL/' /etc/sudoers
@@ -854,12 +858,12 @@ echo -ne "
 groupadd libvirt
 groupadd docker
 # The "video" group is required by brightnessctl
-useradd -m -G wheel,video,docker,libvirt -s /bin/bash $USERNAME
-echo "$USERNAME created, home directory created, added to wheel, docker and libvirt group, default shell set to /bin/bash"
-echo "root:$PASSWORD" | chpasswd
-echo "$USERNAME:$PASSWORD" | chpasswd
-echo "$USERNAME and root passwords set"
-echo $NAME_OF_MACHINE > /etc/hostname
+useradd -m -G wheel,video,docker,libvirt -s /bin/bash -- "\$USERNAME" || exit 1
+echo "\$USERNAME created, home directory created, added to wheel, docker and libvirt group, default shell set to /bin/bash"
+printf '%s:%s\n' root "\$account_password" "\$USERNAME" "\$account_password" | chpasswd || exit 1
+unset account_password
+echo "\$USERNAME and root passwords set"
+printf '%s\n' "\$NAME_OF_MACHINE" > /etc/hostname
 # TODO: do I want to set root password?
 
 if [[ ${FS} == "luks" ]]; then
@@ -904,10 +908,10 @@ sed -i 's/GRUB_CMDLINE_LINUX_DEFAULT="[^"]*/& splash /' /etc/default/grub
 echo -e "Installing ${CHOSEN_GRUB_THEME} Grub theme..."
 THEME_DIR="/boot/grub/themes/${CHOSEN_GRUB_THEME}"
 echo -e "Creating the theme directory..."
-mkdir -p "${THEME_DIR}"
+mkdir -p "\${THEME_DIR}" || exit 1
 
 # Clone the theme
-cd "${THEME_DIR}" || exit
+cd "\${THEME_DIR}" || exit 1
 git init
 git remote add -f origin https://github.com/ChrisTitusTech/Top-5-Bootloader-Themes.git
 git config core.sparseCheckout true
@@ -917,12 +921,12 @@ mv themes/${CHOSEN_GRUB_THEME}/* .
 rm -rf themes
 rm -rf .git
 
-echo "${CHOSEN_GRUB_THEME} theme has been cloned to ${THEME_DIR}"
+echo "${CHOSEN_GRUB_THEME} theme has been cloned to \${THEME_DIR}"
 echo -e "Backing up Grub config..."
 cp -an /etc/default/grub /etc/default/grub.bak
 echo -e "Setting the theme as the default..."
 grep "GRUB_THEME=" /etc/default/grub 2>&1 >/dev/null && sed -i '/GRUB_THEME=/d' /etc/default/grub
-echo "GRUB_THEME=\"${THEME_DIR}/theme.txt\"" >> /etc/default/grub
+echo "GRUB_THEME=\"\${THEME_DIR}/theme.txt\"" >> /etc/default/grub
 echo -e "Updating grub..."
 (
     if [[ -n "${WINDOWS_EFI_UUID}" ]]; then
@@ -978,7 +982,7 @@ echo -ne "
                           Install Paru and Flatpak
 -------------------------------------------------------------------------------
 "
-git clone https://aur.archlinux.org/paru-bin.git /opt/paru-bin && chown -R "$USERNAME": /opt/paru-bin
+git clone https://aur.archlinux.org/paru-bin.git /opt/paru-bin && chown -R "\$USERNAME": /opt/paru-bin
 pushd /opt/paru-bin && makepkg --noconfirm -si && popd
 $INSTALL flatpak
 # Arch does this by default
@@ -1033,8 +1037,8 @@ echo -ne "
                           Install Dotfiles
 -------------------------------------------------------------------------------
 "
-    git clone https://github.com/trimclain/.dotfiles /home/$USERNAME/.dotfiles
-    chown -R "$USERNAME": /home/$USERNAME/.dotfiles
+    git clone https://github.com/trimclain/.dotfiles "/home/\$USERNAME/.dotfiles"
+    chown -R "\$USERNAME": "/home/\$USERNAME/.dotfiles"
 fi
 EOF
 

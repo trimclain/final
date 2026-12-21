@@ -1130,18 +1130,35 @@ $INSTALL sddm
     fi
 fi
 
+sddm_session=''
 if [[ "${CHOSEN_DESKTOP}" == "qtile" ]]; then
     # qtile
 $INSTALL qtile python-psutil python-iwlib python-libcst
 $INSTALL dmenu rofi slock xss-lock dunst picom feh
     # at least one terminal is needed
 $INSTALL alacritty
+    sddm_session=qtile.desktop
 elif [[ "${CHOSEN_DESKTOP}" == "kde" ]]; then
     # kde plasma
 $INSTALL plasma-meta kde-applications-meta
+    sddm_session=plasma.desktop
 elif [[ "${CHOSEN_DESKTOP}" == "xfce" ]]; then
     # xfce 4
 $INSTALL xfce4 xfce4-goodies
+    sddm_session=xfce.desktop
+fi
+
+# Seed the first login selection without overwriting an existing session history.
+# SDDM updates this file after login, so subsequent choices are still remembered.
+if [[ -n "\$sddm_session" && ! -e /var/lib/sddm/state.conf ]]; then
+    if [[ -f "/usr/share/xsessions/\$sddm_session" ||
+          -f "/usr/share/wayland-sessions/\$sddm_session" ]]; then
+        install -d -o sddm -g sddm -m 750 /var/lib/sddm
+        printf '[Last]\\nSession=%s\\n' "\$sddm_session" > /var/lib/sddm/state.conf
+        chown sddm:sddm /var/lib/sddm/state.conf
+    else
+        echo "SDDM session \$sddm_session is missing; keeping the default selection." >&2
+    fi
 fi
 
 echo -ne "

@@ -18,6 +18,9 @@ Both exit without starting installation and can be run without root.
 When a desktop is selected, the installer also installs and enables the
 `archlinux-simplyblack` SDDM theme. If theme setup fails, installation
 continues with the default greeter.
+The first login preselects the desktop chosen by `CHOSEN_DESKTOP`: Qtile
+and Xfce use X11, and KDE Plasma uses Wayland. Later logins remember the
+last selected session.
 
 The installer always clones `trimclain/.dotfiles` and runs `make`, then
 `make install`, as the new user. This applies the configs and installs the

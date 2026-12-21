@@ -15,6 +15,11 @@ the target kernel when it recognizes a supported NVIDIA GPU.
 Use `./final --help` for usage or `./final --version` for the version.
 Both exit without starting installation and can be run without root.
 
+Set `LAPTOP=true` in the script to enable touchpad tapping and natural
+scrolling on Xorg, and suspend on lid close or power-button press.
+The default is `false`. Touchpad settings for Wayland belong in the
+desktop's configuration.
+
 Swap uses zram with zstd compression, sized at half of RAM up to 8 GiB.
 It activates automatically at boot. No disk swapfile is created; hibernation
 requires a separate disk swap and resume configuration.

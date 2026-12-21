@@ -59,6 +59,8 @@ readonly CHOSEN_FS='ext4'
 readonly USE_DETECTED_TIMEZONE='true'
 readonly CHOSEN_KEYBOARD_LAYOUT='us'
 readonly USING_SSD='true'
+# Enable laptop touchpad and suspend preferences.
+readonly LAPTOP='false'
 # Set false to require a password for sudo.
 readonly SUDO_NOPASSWD='true'
 # OPTS: CyberRe, Cyberpunk, Shodan, Vimix, bsol, dedsec, fallout, minegrub
@@ -1066,6 +1068,27 @@ echo "  Reflector enabled"
 if [[ "$USING_SSD" == "true" ]]; then
     systemctl enable fstrim.timer
     echo "  Weekly SSD trim enabled"
+fi
+
+if [[ "$LAPTOP" == "true" ]]; then
+    # Mirror scripts/laptop/ here so the downloaded installer is standalone.
+$INSTALL xf86-input-libinput
+    mkdir -p /etc/X11/xorg.conf.d /etc/systemd/logind.conf.d
+    cat > /etc/X11/xorg.conf.d/62-touchpad.conf <<'TOUCHPAD'
+Section "InputClass"
+    Identifier "Touchpad"
+    MatchDriver "libinput"
+    MatchIsTouchpad "on"
+    Option "Tapping" "on"
+    Option "NaturalScrolling" "on"
+EndSection
+TOUCHPAD
+    cat > /etc/systemd/logind.conf.d/90-suspend-on-lid-and-power.conf <<'LOGIND'
+[Login]
+HandlePowerKey=suspend
+HandleLidSwitch=suspend
+LOGIND
+    echo "  Laptop touchpad and suspend preferences configured"
 fi
 
 echo -ne "

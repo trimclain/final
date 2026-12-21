@@ -1081,8 +1081,11 @@ echo -ne "
                           Install Dotfiles
 -------------------------------------------------------------------------------
 "
-    git clone https://github.com/trimclain/.dotfiles "/home/\$USERNAME/.dotfiles"
-    chown -R "\$USERNAME": "/home/\$USERNAME/.dotfiles"
+    if runuser -u "\$USERNAME" -- git clone https://github.com/trimclain/.dotfiles "/home/\$USERNAME/.dotfiles"; then
+        echo 'Dotfiles cloned.'
+    else
+        echo 'Dotfiles clone failed. Retry after boot; details are in /var/log/final.log.' >&2
+    fi
 fi
 
 echo -ne "

@@ -766,7 +766,7 @@ intel_gpu=false
 if grep -Eq '\[1002:[[:xdigit:]]{4}\]' <<< "$display_devices"; then
     amd_gpu=true
 fi
-if grep -Eq 'Integrated Graphics Controller|Intel Corporation UHD' <<< "$display_devices"; then
+if grep -Eq '\[8086:[[:xdigit:]]{4}\]' <<< "$display_devices"; then
     intel_gpu=true
 fi
 
@@ -884,12 +884,13 @@ fi
 
 # Install drivers for integrated graphics too on hybrid systems.
 if [[ "${amd_gpu}" == true ]]; then
-    echo "Installing AMD drivers: xf86-video-amdgpu"
-$INSTALL xf86-video-amdgpu
+    echo "Installing AMD graphics drivers:"
+$INSTALL mesa lib32-mesa vulkan-radeon lib32-vulkan-radeon libva-utils
 fi
 if [[ "${intel_gpu}" == true ]]; then
-    echo "Installing Intel UHD drivers:"
-$INSTALL libva-intel-driver libvdpau-va-gl lib32-vulkan-intel vulkan-intel libva-intel-driver libva-utils lib32-mesa
+    echo "Installing Intel graphics drivers:"
+# Keep the legacy VA-API driver alongside the modern one for older Intel GPUs.
+$INSTALL mesa lib32-mesa intel-media-driver libva-intel-driver vulkan-intel lib32-vulkan-intel libva-utils
 fi
 
 echo -ne "

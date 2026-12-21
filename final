@@ -24,7 +24,7 @@ readonly CHOSEN_FS='ext4'
 readonly USE_DETECTED_TIMEZONE='true'
 readonly CHOSEN_KEYBOARD_LAYOUT='us'
 readonly USING_SSD='true'
-# OPTS: CyberRe, Cyberpunk, Shodan, Vimix, fallout
+# OPTS: CyberRe, Cyberpunk, Shodan, Vimix, bsol, dedsec, fallout, minegrub
 readonly CHOSEN_GRUB_THEME="Vimix"
 
 # Default: "en_US.UTF-8"
@@ -953,7 +953,7 @@ sed -i 's/GRUB_CMDLINE_LINUX_DEFAULT="[^"]*/& splash /' /etc/default/grub
 echo "Installing the ${CHOSEN_GRUB_THEME} GRUB theme..."
 THEME_DIR="/boot/grub/themes/${CHOSEN_GRUB_THEME}"
 theme_repo=\$(mktemp -d)
-if git clone -q --depth 1 https://github.com/ChrisTitusTech/Top-5-Bootloader-Themes.git "\$theme_repo" &&
+if git clone -q --depth 1 https://github.com/ChrisTitusTech/bootloader-themes.git "\$theme_repo" &&
     [[ -f "\$theme_repo/themes/${CHOSEN_GRUB_THEME}/theme.txt" ]] &&
     rm -rf "\$THEME_DIR" && mkdir -p /boot/grub/themes &&
     mv "\$theme_repo/themes/${CHOSEN_GRUB_THEME}" "\$THEME_DIR"; then

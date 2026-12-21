@@ -1108,6 +1108,26 @@ $INSTALL sddm
     # With Nvidia GPU to use it as primary GPU
     #echo -e  "xrandr --setprovideroutputsource modesetting NVIDIA-0\nxrandr --auto" >> /usr/share/sddm/scripts/Xsetup
     systemctl enable sddm
+
+    if (
+        sddm_tmp=\$(mktemp -d) || exit 1
+        trap 'rm -rf "\$sddm_tmp"' EXIT
+        # This theme uses Qt 5 QML; SDDM's Qt 6 runtime alone cannot load it.
+        $INSTALL qt5-declarative &&
+            curl -fsSL --retry 3 -o "\$sddm_tmp/themes.tar.bz2" \
+                https://github.com/Guidobelix/archlinux-themes-sddm/releases/download/v2.0/archlinux-themes-sddm-2.0.tar.bz2 &&
+            tar -xjf "\$sddm_tmp/themes.tar.bz2" -C "\$sddm_tmp" &&
+            test -f "\$sddm_tmp/archlinux-themes-sddm-2.0/archlinux-simplyblack/Main.qml" &&
+            mkdir -p /usr/share/sddm/themes /etc/sddm.conf.d &&
+            cp -r "\$sddm_tmp/archlinux-themes-sddm-2.0/archlinux-simplyblack" /usr/share/sddm/themes/ &&
+            # Select the theme only after installation succeeds. A Current setting
+            # in /etc/sddm.conf overrides this drop-in (see sddm.conf(5)).
+            printf '[Theme]\\nCurrent=archlinux-simplyblack\\n' > /etc/sddm.conf.d/10-theme.conf
+    ); then
+        echo 'SDDM theme archlinux-simplyblack installed and enabled.'
+    else
+        echo 'Could not set up the SDDM theme. Keeping the default greeter.' >&2
+    fi
 fi
 
 if [[ "${CHOSEN_DESKTOP}" == "qtile" ]]; then

@@ -15,6 +15,10 @@ the target kernel when it recognizes a supported NVIDIA GPU.
 Use `./final --help` for usage or `./final --version` for the version.
 Both exit without starting installation and can be run without root.
 
+When a desktop is selected, the installer also installs and enables the
+`archlinux-simplyblack` SDDM theme. If theme setup fails, installation
+continues with the default greeter.
+
 The installer always clones `trimclain/.dotfiles` and runs `make`, then
 `make install`, as the new user. This applies the configs and installs the
 packages defined by the dotfiles Makefile. A failed setup prints a warning

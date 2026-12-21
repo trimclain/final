@@ -17,6 +17,40 @@
 
 readonly _VERSION="v0.1.0"
 
+if (( $# > 0 )); then
+    if (( $# != 1 )); then
+        printf 'Expected at most one argument. Run ./final --help for usage.\n' >&2
+        exit 1
+    fi
+    case "$1" in
+        -h | --help)
+            cat <<'HELP'
+Usage: ./final [--help | --version]
+
+Install Arch Linux using the settings at the top of this script.
+Run without arguments as root from an Arch Linux live environment.
+Dotfiles are always cloned and installed with make and make install.
+
+Options:
+  -h, --help     Show this help and exit.
+  -v, --version  Show the version and exit.
+
+Environment:
+  FINAL_KERNEL  linux-lts (default) or linux.
+HELP
+            exit 0
+            ;;
+        -v | --version)
+            printf 'final %s\n' "$_VERSION"
+            exit 0
+            ;;
+        *)
+            printf 'Unknown argument: %s. Run ./final --help for usage.\n' "$1" >&2
+            exit 1
+            ;;
+    esac
+fi
+
 ###############################################################################
 # My Settings to not even use the interactive menu
 ###############################################################################

@@ -694,7 +694,6 @@ else
     # create partitions
     sgdisk -n 1::+1M --typecode=1:ef02 --change-name=1:'BIOSBOOT' "${DISK}"  # partition 1 (BIOS Boot Partition)
     sgdisk -n 2::+1GiB --typecode=2:ef00 --change-name=2:'EFIBOOT' "${DISK}" # partition 2 (UEFI Boot Partition)
-    # TODO: add option for separate home partition
     sgdisk -n 3::-0 --typecode=3:8300 --change-name=3:'ROOT' "${DISK}" # partition 3 (Root), default start, remaining
     if [[ ! -d "/sys/firmware/efi" ]]; then                            # Checking for bios system
         sgdisk -A 1:set:2 "${DISK}"
@@ -1118,7 +1117,8 @@ fi
 
 if [[ "$LAPTOP" == "true" ]]; then
     # Mirror scripts/laptop/ here so the downloaded installer is standalone.
-$INSTALL xf86-input-libinput
+$INSTALL xf86-input-libinput power-profiles-daemon
+    systemctl enable power-profiles-daemon.service
     mkdir -p /etc/X11/xorg.conf.d /etc/systemd/logind.conf.d
     cat > /etc/X11/xorg.conf.d/62-touchpad.conf <<'TOUCHPAD'
 Section "InputClass"
@@ -1134,7 +1134,7 @@ TOUCHPAD
 HandlePowerKey=suspend
 HandleLidSwitch=suspend
 LOGIND
-    echo "  Laptop touchpad and suspend preferences configured"
+    echo "  Laptop touchpad, suspend and power profiles configured"
 fi
 
 echo -ne "
@@ -1328,38 +1328,3 @@ if read -r -p 'Reboot now? [Y/n]: ' reboot_answer < /dev/tty; then
 else
     echo 'Run reboot when ready.'
 fi
-
-# CHANGE: I actually want to keep the no password sudo rights
-# echo -ne "
-# -------------------------------------------------------------------------------
-#                     Cleaning
-# -------------------------------------------------------------------------------
-# "
-# # Remove no password sudo rights
-# sed -i 's/^%wheel ALL=(ALL) NOPASSWD: ALL/# %wheel ALL=(ALL) NOPASSWD: ALL/' /etc/sudoers
-# sed -i 's/^%wheel ALL=(ALL:ALL) NOPASSWD: ALL/# %wheel ALL=(ALL:ALL) NOPASSWD: ALL/' /etc/sudoers
-# # Add sudo rights
-# sed -i 's/^# %wheel ALL=(ALL) ALL/%wheel ALL=(ALL) ALL/' /etc/sudoers
-# sed -i 's/^# %wheel ALL=(ALL:ALL) ALL/%wheel ALL=(ALL:ALL) ALL/' /etc/sudoers
-# EOF
-
-# MAYBER LATER:
-# -------------------------------------------------------------------------------
-#                     Security
-# -------------------------------------------------------------------------------
-# # Enforce a delay of 4 seconds after a failed login attempt
-# if ! grep -q "auth optional pam_faildelay.so delay=4000000" /etc/pam.d/system-login; then
-#     echo "Enforcing a delay of 4 seconds after a failed login attempt"
-#     echo -e "\nauth optional pam_faildelay.so delay=4000000" >> /etc/pam.d/system-login
-# fi
-# # Edit /etc/security/faillock.conf to lock out users after 5 attemts and to persist the locks after reboot
-# echo "Configuring to lock out users after 5 attempts"
-# sed -i 's/^# \(deny =\) 3/\1 5/' /etc/security/faillock.conf
-# echo "Enabling persist locks after reboot"
-# sed -i 's/^# \(dir = \/var\/\)run\/faillock/\1lib\/faillock/' /etc/security/faillock.conf
-
-# TODO:
-# -------------------------------------------------------------------------------
-#                     Laptop Power Management
-# -------------------------------------------------------------------------------
-# $INSTALL acpi acpid

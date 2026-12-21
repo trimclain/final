@@ -29,7 +29,7 @@ Edit the settings at the top of `final` before running it. The main ones:
 
 | Setting | Default | Options |
 |---|---|---|
-| `CHOSEN_DESKTOP` | `qtile` | `qtile`, `kde`, `xfce`, `hyprland`, `awesome`, empty for none |
+| `CHOSEN_DESKTOP` | `hyprland` | `hyprland`, `qtile`, `kde`, `xfce`, `awesome`, empty for none |
 | `CHOSEN_FS` | `ext4` | `ext4`, `btrfs`, `luks` (encrypted Btrfs, asks for a passphrase at boot) |
 | `LAPTOP` | `false` | `true` adds touchpad tapping and suspend on lid close |
 | `SUDO_NOPASSWD` | `true` | `false` requires a password for `sudo` |

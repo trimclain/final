@@ -70,7 +70,7 @@ readonly CHOSEN_GRUB_THEME="Vimix"
 readonly LOCALE_TIME="en_GB.UTF-8"
 readonly DEFAULT_HOSTNAME="arch"
 # OPTS: qtile, kde, xfce, hyprland, awesome (empty skips desktop installation)
-readonly CHOSEN_DESKTOP="qtile"
+readonly CHOSEN_DESKTOP="hyprland"
 # Set FINAL_KERNEL=linux to install the regular Arch kernel.
 readonly CHOSEN_KERNEL="${FINAL_KERNEL:-linux-lts}"
 

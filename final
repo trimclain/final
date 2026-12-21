@@ -8,13 +8,6 @@
 # Author: @trimclain
 # License: GPL-3.0
 
-# shellcheck disable=SC2155,SC2164
-# Disabled:
-# "Declare and assign separately to avoid masking return values":
-#  https://www.shellcheck.net/wiki/SC2155
-# "Use 'pushd ... || exit' or 'pushd ... || exit' in case pushd fails":
-#  https://www.shellcheck.net/wiki/SC2164
-
 readonly _VERSION="v0.1.0"
 
 if (( $# > 0 )); then

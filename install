@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
 
-# shellcheck disable=SC2155
-
 SILENT='false'
 TAG='main'
 
 if command -v tput > /dev/null; then
-    readonly GREEN=$(tput setaf 2)
-    readonly RESET=$(tput sgr0)
+    GREEN=$(tput setaf 2) || GREEN=''
+    RESET=$(tput sgr0) || RESET=''
+    readonly GREEN RESET
 fi
 
 while [[ $# -gt 0 ]]; do

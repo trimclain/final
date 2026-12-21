@@ -107,7 +107,6 @@ finish_logging() {
         fi
         # After a failure, release the target so the installer can run again.
         if (( status != 0 )); then
-            swapoff /mnt/opt/swap/swapfile 2>/dev/null || true
             umount -R /mnt || echo 'Could not unmount /mnt. Run "umount -R /mnt" before retrying.' >&2
         fi
     fi
@@ -793,27 +792,8 @@ echo "
   Generated /etc/fstab:
 "
 cat /mnt/etc/fstab
-echo -ne "
--------------------------------------------------------------------------------
-                    Checking for low memory systems <8G
--------------------------------------------------------------------------------
-"
-# CHANGE: Fix SC2002
-TOTAL_MEM=$(grep -i 'memtotal' /proc/meminfo | grep -o '[[:digit:]]*')
-if [[ $TOTAL_MEM -lt 8000000 ]]; then
-    # Put swap into the actual system, not into RAM disk, otherwise there is no point in it, it'll cache RAM into RAM. So, /mnt/ everything.
-    mkdir -p /mnt/opt/swap # make a dir that we can apply NOCOW to to make it btrfs-friendly.
-    if findmnt -n -o FSTYPE /mnt | grep -q btrfs; then
-        chattr +C /mnt/opt/swap # apply NOCOW, btrfs needs that.
-    fi
-    dd if=/dev/zero of=/mnt/opt/swap/swapfile bs=1M count=2048 status=progress
-    chmod 600 /mnt/opt/swap/swapfile # set permissions.
-    chown root /mnt/opt/swap/swapfile
-    mkswap /mnt/opt/swap/swapfile
-    swapon /mnt/opt/swap/swapfile
-    # The line below is written to /mnt/ but doesn't contain /mnt/, since it's just / for the system itself.
-    echo "/opt/swap/swapfile    none    swap    sw    0    0" >> /mnt/etc/fstab # Add swap to fstab, so it KEEPS working after installation.
-fi
+# Used below to configure parallel builds on systems with enough memory.
+TOTAL_MEM=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo)
 
 nvidia_found=false
 for pci_device in /sys/bus/pci/devices/*; do
@@ -869,6 +849,11 @@ echo -ne "
 -------------------------------------------------------------------------------
 "
 $INSTALL networkmanager networkmanager-openconnect
+
+# zram-generator creates and activates compressed swap automatically at boot.
+$INSTALL zram-generator
+printf '%s\n' '[zram0]' 'zram-size = min(ram / 2, 8192)' \
+    'compression-algorithm = zstd' > /etc/systemd/zram-generator.conf
 echo -ne "
 -------------------------------------------------------------------------------
                     Selecting mirrors for faster downloads
@@ -1013,8 +998,8 @@ echo -ne "
                Creating and theming the GRUB boot menu
 -------------------------------------------------------------------------------
 "
-# set kernel parameter for adding splash screen
-sed -i 's/GRUB_CMDLINE_LINUX_DEFAULT="[^"]*/& splash /' /etc/default/grub
+# Add the splash screen and disable zswap to avoid compressing zram swap twice.
+sed -i 's/GRUB_CMDLINE_LINUX_DEFAULT="[^"]*/& splash zswap.enabled=0 /' /etc/default/grub
 
 # The theme is optional: if it cannot be installed, keep the stock GRUB menu.
 echo "Installing the ${CHOSEN_GRUB_THEME} GRUB theme..."
@@ -1259,9 +1244,6 @@ fi
 exec 1>&4 2>&5
 wait "$log_pid"
 install -D -m 600 "$RUN_LOG" /mnt/var/log/final.log
-if swapon --show=NAME --noheadings | grep -Fxq /mnt/opt/swap/swapfile; then
-    swapoff /mnt/opt/swap/swapfile
-fi
 umount -R /mnt
 target_mounted=false
 if [[ "$luks_opened" == true ]]; then

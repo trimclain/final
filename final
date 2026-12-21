@@ -502,6 +502,9 @@ clear
 logo
 keymap
 
+read -r install_started _ < /proc/uptime
+install_started=${install_started%%.*}
+
 echo "Selecting mirrors for faster downloads"
 iso=$(curl -4 ifconfig.io/country_code)
 timedatectl set-ntp true
@@ -1044,6 +1047,24 @@ echo -ne "
     chown -R "\$USERNAME": "/home/\$USERNAME/.dotfiles"
 fi
 EOF
+
+read -r install_finished _ < /proc/uptime
+install_seconds=$(( ${install_finished%%.*} - install_started ))
+printf -v install_duration '%dm %ds' "$((install_seconds / 60))" "$((install_seconds % 60))"
+if (( install_seconds >= 3600 )); then
+    printf -v install_duration '%dh %dm %ds' "$((install_seconds / 3600))" \
+        "$((install_seconds % 3600 / 60))" "$((install_seconds % 60))"
+fi
+
+echo "
+-------------------------------------------------------------------------------
+                       Installed Arch Linux in $install_duration
+-------------------------------------------------------------------------------
+
+Installation log saved to final.log.
+Remove the installation media and reboot when ready.
+-------------------------------------------------------------------------------
+"
 
 # CHANGE: I actually want to keep the no password sudo rights
 # echo -ne "

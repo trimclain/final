@@ -796,8 +796,7 @@ echo -ne "
                     Network Setup
 -------------------------------------------------------------------------------
 "
-$INSTALL networkmanager networkmanager-openconnect dhcpcd
-systemctl enable NetworkManager
+$INSTALL networkmanager networkmanager-openconnect
 echo -ne "
 -------------------------------------------------------------------------------
                     Selecting mirrors for faster downloads
@@ -805,7 +804,6 @@ echo -ne "
 "
 $INSTALL pacman-contrib
 $INSTALL reflector rsync grub arch-install-scripts ntp
-cp /etc/pacman.d/mirrorlist /etc/pacman.d/mirrorlist.bak
 
 cpu_count=\$(nproc)
 echo -ne "
@@ -1001,8 +999,6 @@ else
 fi
 systemctl enable ntpd.service
 echo "  NTP enabled"
-systemctl disable dhcpcd.service
-echo "  DHCP disabled"
 systemctl enable NetworkManager.service
 echo "  NetworkManager enabled"
 systemctl enable reflector.timer

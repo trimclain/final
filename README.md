@@ -24,6 +24,8 @@ that desktop: Qtile and Xfce use X11; KDE Plasma and Hyprland use Wayland.
 Later logins remember the last selected session. Hyprland includes the
 Quickshell dependencies and utilities, Kitty, and
 desktop portals for screen sharing and file dialogs.
+Qtile and Hyprland build `brightnessctl` from upstream source for changes
+newer than the packaged release, unless it is already installed.
 
 The installer always clones `trimclain/.dotfiles` and runs `make`, then
 `make install`, as the new user. This applies the configs and installs the

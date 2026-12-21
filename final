@@ -1160,6 +1160,21 @@ $INSTALL kitty
     sddm_session=/usr/share/wayland-sessions/hyprland.desktop
 fi
 
+# Build brightnessctl from upstream for changes newer than the packaged release.
+# Skip the build when brightnessctl is already available.
+if [[ "${CHOSEN_DESKTOP}" == qtile || "${CHOSEN_DESKTOP}" == hyprland ]]; then
+    if ! command -v brightnessctl > /dev/null; then
+        (
+            brightness_tmp=\$(mktemp -d)
+            trap 'rm -rf "\$brightness_tmp"' EXIT
+            git clone --depth=1 https://github.com/Hummer12007/brightnessctl "\$brightness_tmp"
+            cd "\$brightness_tmp"
+            ./configure
+            make install
+        )
+    fi
+fi
+
 # Seed the first login selection without overwriting an existing session history.
 # SDDM updates this file after login, so subsequent choices are still remembered.
 if [[ -n "\$sddm_session" && ! -e /var/lib/sddm/state.conf ]]; then

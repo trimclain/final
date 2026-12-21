@@ -66,8 +66,13 @@ readonly SUDO_NOPASSWD='true'
 # OPTS: CyberRe, Cyberpunk, Shodan, Vimix, bsol, dedsec, fallout, minegrub
 readonly CHOSEN_GRUB_THEME="Vimix"
 
-# Default: "en_US.UTF-8"
+# Locales use the names in /etc/locale.gen.
+# System language (LANG).
+readonly LOCALE_LANG="en_US.UTF-8"
+# Date and time format (LC_TIME).
 readonly LOCALE_TIME="en_GB.UTF-8"
+# Additional locales to generate without making them active.
+readonly EXTRA_LOCALES=("de_DE.UTF-8")
 readonly DEFAULT_HOSTNAME="arch"
 # OPTS: qtile, kde, xfce, hyprland, awesome (empty skips desktop installation)
 readonly CHOSEN_DESKTOP="hyprland"
@@ -172,9 +177,24 @@ pacman_check() {
     fi
 }
 
+locale_check() {
+    local locale
+    GENERATED_LOCALES=()
+    for locale in "$LOCALE_LANG" "$LOCALE_TIME" "${EXTRA_LOCALES[@]}"; do
+        # Locale names are passed unquoted into the target setup and used in a sed pattern.
+        if [[ ! "$locale" =~ ^[A-Za-z0-9_.@-]+$ ]] ||
+            ! awk -v locale="$locale" '{ sub(/^#/, "") } $1 == locale { found = 1 } END { exit !found }' /etc/locale.gen; then
+            printf 'ERROR! Unknown locale: %s. Use a name listed in /etc/locale.gen.\n' "$locale"
+            exit 1
+        fi
+        [[ " ${GENERATED_LOCALES[*]} " == *" $locale "* ]] || GENERATED_LOCALES+=("$locale")
+    done
+}
+
 background_checks() {
     root_check
     arch_check
+    locale_check
     pacman_check
     docker_check
 }
@@ -830,7 +850,7 @@ fi
 
 INSTALL="pacman -S --noconfirm --needed"
 arch-chroot /mnt /usr/bin/env "KEYMAP=$KEYMAP" "XKBLAYOUT=$XKBLAYOUT" "TIMEZONE=$TIMEZONE" \
-    "MIRROR_COUNTRY=$iso" \
+    "MIRROR_COUNTRY=$iso" "LOCALES=${GENERATED_LOCALES[*]}" \
     "USERNAME=$USERNAME" "NAME_OF_MACHINE=$NAME_OF_MACHINE" \
     /bin/bash -se -o pipefail -- "$DUAL_BOOT_PARTITION" 3< <(printf '%s\n' "$PASSWORD") << EOF
 
@@ -886,15 +906,14 @@ if [[ $TOTAL_MEM -gt 8000000 && -n "\$cpu_count" ]]; then
 fi
 echo -ne "
 -------------------------------------------------------------------------------
-                    Setup Language to US and set locale
+                    Setup language and locales
 -------------------------------------------------------------------------------
 "
-# TODO: make this somehow dynamic and configured in settings at the top?
-sed -i 's/^#\(en_US.UTF-8 UTF-8\)/\1/' /etc/locale.gen
-sed -i 's/^#\(de_DE.UTF-8 UTF-8\)/\1/' /etc/locale.gen
-sed -i 's/^#\(${LOCALE_TIME} UTF-8\)/\1/' /etc/locale.gen
+for locale in \$LOCALES; do
+    sed -i "s/^#\(\${locale//./\\\\.} \)/\1/" /etc/locale.gen
+done
 locale-gen
-printf 'LANG=en_US.UTF-8\nLC_TIME=${LOCALE_TIME}\n' > /etc/locale.conf
+printf 'LANG=%s\nLC_TIME=%s\n' '${LOCALE_LANG}' '${LOCALE_TIME}' > /etc/locale.conf
 test -f "/usr/share/zoneinfo/\$TIMEZONE"
 ln -sf "/usr/share/zoneinfo/\$TIMEZONE" /etc/localtime
 
